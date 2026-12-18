@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniDesk Inboxes Design</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --text: #1b1f24; --muted: #5d6672; --line: #e2e5e9;
+    --accent: #2563eb; --code-bg: #f1f3f5;
+    --built: #166534; --built-bg: #dcfce7; --plan: #92400e; --plan-bg: #fef3c7; --part: #1e40af; --part-bg: #dbeafe;
+    --danger: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a20; --text: #e6e8eb; --muted: #9aa3ad; --line: #2a2f37;
+      --accent: #60a5fa; --code-bg: #1e2229;
+      --built: #86efac; --built-bg: #14361f; --plan: #fcd34d; --plan-bg: #3a2a0b; --part: #93c5fd; --part-bg: #172554;
+      --danger: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; margin: 8px 0 0; }
+  pre code { background: none; padding: 0; }
+
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1320px; margin: 0 auto; }
+  nav.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px; border-right: 1px solid var(--line); }
+  nav.side .brand { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+  nav.side .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  nav.side a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text); text-decoration: none; font-size: 14px; }
+  nav.side a:hover, nav.side a.active { background: var(--panel); color: var(--accent); }
+  main { padding: 32px 40px 80px; min-width: 0; }
+
+  header.top h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.25; }
+  header.top p { margin: 0 0 16px; color: var(--muted); max-width: 760px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 26px; }
+  .filter { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .filter button { border: 0; background: var(--panel); color: var(--text); padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .filter button + button { border-left: 1px solid var(--line); }
+  .filter button.on { background: var(--accent); color: #fff; }
+
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 26px 28px; margin: 0 0 24px; scroll-margin-top: 16px; }
+  section h2 { margin: 0 0 6px; font-size: 21px; }
+  section h2 .num { color: var(--muted); font-weight: 500; margin-right: 6px; }
+  section h3 { margin: 22px 0 8px; font-size: 16px; }
+  section > p.lead { color: var(--muted); margin: 0 0 14px; }
+
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; vertical-align: middle; }
+  .b-built { background: var(--built-bg); color: var(--built); }
+  .b-plan  { background: var(--plan-bg);  color: var(--plan); }
+  .b-part  { background: var(--part-bg);  color: var(--part); }
+
+  body.only-built [data-s="plan"], body.only-plan [data-s="built"] { opacity: .28; }
+
+  .wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card h4 { margin: 0 0 8px; font-size: 15px; }
+  .card ul { margin: 0; padding-left: 18px; }
+
+  .callout { border-left: 4px solid var(--accent); background: var(--code-bg); padding: 12px 16px; border-radius: 6px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--plan); }
+
+  .diagram { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 12px 0; overflow-x: auto; background: var(--panel); }
+  .diagram .mermaid { text-align: center; min-width: 560px; background: none; padding: 0; margin: 0; }
+  .diagram .cap { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; margin: 8px 0; }
+  ol.steps li { counter-increment: s; position: relative; padding: 8px 0 8px 40px; border-bottom: 1px dashed var(--line); }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 8px; width: 26px; height: 26px; border-radius: 50%;
+                        background: var(--code-bg); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; }
+  .tabs button { border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 7px 12px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #provider-panel .row { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  #provider-panel .row b { color: var(--muted); font-weight: 600; }
+
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.side { position: sticky; top: 0; height: auto; display: flex; gap: 4px; overflow-x: auto; padding: 10px 16px;
+               background: var(--bg); z-index: 10; border-right: 0; border-bottom: 1px solid var(--line); }
+    nav.side .brand, nav.side .sub { display: none; }
+    nav.side a { white-space: nowrap; }
+    main { padding: 18px 16px 60px; }
+    section { padding: 18px 16px; }
+    .grid2 { grid-template-columns: 1fr; }
+    #provider-panel .row { grid-template-columns: 1fr; gap: 2px; }
+    header.top h1 { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="side" id="nav">
+    <div class="brand">OmniDesk</div>
+    <div class="sub">Inboxes: channels + widget</div>
+    <a href="#s1">1. Overview</a>
+    <a href="#s2">2. Workflow</a>
+    <a href="#s3">3. Sequence diagrams</a>
+    <a href="#s4">4. Data flow</a>
+    <a href="#s5">5. Components</a>
+    <a href="#s6">6. Database + ERD</a>
+    <a href="#s7">7. API</a>
+    <a href="#s8">8. Events, queues, webhooks</a>
+    <a href="#s9">9. Errors + edge cases</a>
+    <a href="#s10">10. States</a>
+    <a href="#s11">Build order</a>
+  </nav>
+
+  <main>
+    <header class="top">
+      <h1>How Inboxes Work in OmniDesk</h1>
+      <p>WhatsApp, Instagram, Messenger, Email, SMS, Telegram, Shopify chat and the Website widget: how a customer message comes in, becomes a ticket, and how the agent's reply goes back out.</p>
+      <div class="legend">
+        <span class="badge b-built">BUILT NOW</span>
+        <span class="badge b-part">PARTLY BUILT</span>
+        <span class="badge b-plan">PLANNED</span>
+        <span style="color:var(--muted);font-size:13px">Show:</span>
+        <div class="filter" id="filter">
+          <button class="on" data-f="all">Everything</button>
+          <button data-f="built">Highlight built</button>
+          <button data-f="plan">Highlight planned</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 1 -->
+    <section id="s1">
+      <h2><span class="num">1.</span>Overview and requirements</h2>
+      <p class="lead">One inbox = one channel. For example: one WhatsApp number, one Instagram account, one email address, or one website widget.</p>
+
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  C([Customer]) -->|writes| P["Provider<br/>WhatsApp, Instagram, Email..."]
+  C -->|types in| W["Website or Shopify<br/>chat widget"]
+  P -->|webhook| API["OmniDesk API<br/>NestJS"]
+  W -->|REST| API
+  API --> DB[("Supabase<br/>Postgres")]
+  API --> Q[["Queue<br/>BullMQ + Redis"]]
+  Q --> WK["Workers"]
+  WK --> DB
+  WK -->|socket push| A([Agent screen])
+  A -->|REST reply| API
+  WK -->|provider API| P
+  WK -->|AI job| AI["Python AI<br/>Captain"]
+  classDef built fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef part fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+  classDef plan fill:#fef3c7,stroke:#d97706,color:#78350f
+  class DB built
+  class API part
+  class Q,WK,W,AI plan
+        </pre>
+        <div class="cap">The big picture. Green = built, blue = partly built, yellow = planned.</div>
+      </div>
+
+      <h3>The goal in one line</h3>
+      <p>A customer writes on <b>any</b> channel → the agent sees it in OmniDesk <b>live</b> → the agent replies → the customer gets the reply on the <b>same</b> channel.</p>
+
+      <div class="grid2">
+        <div class="card">
+          <h4>What it must do</h4>
+          <ul>
+            <li>Admin connects a channel (gives keys or logs in).</li>
+            <li>Receive every customer message.</li>
+            <li>Find the customer, or create them.</li>
+            <li>Find their open ticket, or create a new one.</li>
+            <li>Show new messages to agents live.</li>
+            <li>Send the agent's reply back to the channel.</li>
+            <li>Show if the reply was sent, delivered or read.</li>
+            <li>Let Captain (AI) answer or write a draft.</li>
+            <li>Widget on any website and on Shopify.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Rules it must follow</h4>
+          <ul>
+            <li>One store never sees another store's data.</li>
+            <li>Secret keys are saved encrypted and never sent to the browser.</li>
+            <li>The same message is never saved twice.</li>
+            <li>Answer the provider's webhook fast (a few seconds), do the slow work later.</li>
+            <li>If sending fails, try again, then show "failed".</li>
+            <li>Code stays simple: every channel looks the same inside.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>What exists today vs what is planned</h3>
+      <div class="wrap"><table>
+        <tr><th>Part</th><th>Status</th><th>Where</th></tr>
+        <tr data-s="built"><td>Inbox table with all settings (greeting, CSAT, business hours, pre-chat, widget look, config, secrets column)</td><td><span class="badge b-built">BUILT</span></td><td><code>database/migrations/001_schema.sql</code></td></tr>
+        <tr data-s="built"><td>Inboxes API: list, add, edit, delete (admin). Secrets are hidden. Can't delete an inbox with tickets.</td><td><span class="badge b-built">BUILT</span></td><td><code>nest-service/src/modules/inboxes</code></td></tr>
+        <tr data-s="built"><td>Tables for customers per channel, email settings, WhatsApp templates, Shopify orders</td><td><span class="badge b-built">BUILT</span></td><td><code>contact_identities</code>, <code>inbox_email_settings</code>, <code>message_templates</code>, <code>shopify_orders</code></td></tr>
+        <tr data-s="built"><td>Tickets, messages, AI drafts API + database trigger that updates "waiting since / first reply"</td><td><span class="badge b-built">BUILT</span></td><td><code>modules/tickets</code></td></tr>
+        <tr data-s="part"><td>Agent sends a reply</td><td><span class="badge b-part">PARTLY</span></td><td>Saved in the database, but not sent to WhatsApp / email yet</td></tr>
+        <tr data-s="part"><td>Inbox screens in the frontend (list, add dialog, 8 settings tabs, email forward + login cards)</td><td><span class="badge b-part">PARTLY</span></td><td>Built, but use demo data (not connected to the API)</td></tr>
+        <tr data-s="plan"><td>Connecting each provider (check keys, save secrets encrypted, register webhook)</td><td><span class="badge b-plan">PLANNED</span></td><td>—</td></tr>
+        <tr data-s="plan"><td>Webhook URLs, queue + workers, Socket.io live updates</td><td><span class="badge b-plan">PLANNED</span></td><td>—</td></tr>
+        <tr data-s="plan"><td>Sending replies to providers + delivered / read status</td><td><span class="badge b-plan">PLANNED</span></td><td>—</td></tr>
+        <tr data-s="plan"><td>Website widget script + public widget API, Shopify app embed + order sync</td><td><span class="badge b-plan">PLANNED</span></td><td>—</td></tr>
+        <tr data-s="plan"><td>Captain auto-reply through the Python AI service</td><td><span class="badge b-plan">PLANNED</span></td><td>—</td></tr>
+      </table></div>
+
+      <h3>Pick a channel</h3>
+      <p class="lead">Click a channel to see what the user gives, and how messages come in and go out.</p>
+      <div class="tabs" id="provider-tabs"></div>
+      <div id="provider-panel"></div>
+    </section>
+
+    <!-- 2 -->
+    <section id="s2">
+      <h2><span class="num">2.</span>End-to-end workflow</h2>
+      <p class="lead">Four journeys: connect a channel, a message comes in, a reply goes out, and the widget.</p>
+
+      <h3>A. Admin connects a channel <span class="badge b-plan">PLANNED</span></h3>
+      <ol class="steps" data-s="plan">
+        <li>Admin opens <b>Settings → Inboxes → Add inbox</b> and picks a channel.</li>
+        <li>Admin gives the details (keys, or "Log in with Facebook / Google / Shopify").</li>
+        <li>Backend tests the details with the provider (a small test call).</li>
+        <li>Backend saves the inbox. Secret keys are <b>encrypted</b> first.</li>
+        <li>Backend tells the provider our webhook URL (for WhatsApp, Meta, Telegram, Twilio, Shopify).</li>
+        <li>Inbox status becomes <b>connected</b>. If something is wrong, status is <b>error</b> with the reason.</li>
+      </ol>
+      <p style="color:var(--muted);font-size:13px">Today, step 4 already works for the normal settings (<code>POST /inboxes</code>), but without testing keys or saving secrets.</p>
+
+      <h3>B. A customer message comes in <span class="badge b-plan">PLANNED</span></h3>
+      <div class="diagram" data-s="plan">
+        <pre class="mermaid">
+flowchart TD
+  S1["Provider sends a webhook"] --> S2{"Signature OK?"}
+  S2 -- No --> X1["Reply 401 and stop"]
+  S2 -- Yes --> S3["Save raw event in webhook_events"]
+  S3 --> S4{"Seen this event before?"}
+  S4 -- Yes --> X2["Reply 200, do nothing"]
+  S4 -- No --> S5["Reply 200 fast + add a job to the queue"]
+  S5 --> S6["Worker finds the inbox and the store<br/>from the channel key"]
+  S6 --> S7["Find or create the customer<br/>contact_identities"]
+  S7 --> S8{"Open ticket for this customer<br/>in this inbox?"}
+  S8 -- Yes --> S9["Use it. If solved, reopen it"]
+  S8 -- "No, or it is closed" --> S10["Create a new ticket<br/>linked to the old one"]
+  S9 --> S11["Save the message, kind = incoming"]
+  S10 --> S11
+  S11 --> S12["Database trigger updates<br/>waiting_since and last_activity_at"]
+  S12 --> S13["Socket push to agents"]
+  S13 --> S14{"Captain on for this inbox?"}
+  S14 -- Yes --> S15["AI job: write a draft or reply"]
+  S14 -- No --> S16["Auto-assign to an agent if on"]
+        </pre>
+      </div>
+
+      <h3>C. The agent's reply goes out <span class="badge b-part">PARTLY BUILT</span></h3>
+      <div class="diagram" data-s="part">
+        <pre class="mermaid">
+flowchart TD
+  R1["Agent clicks Send"] --> R2["POST /tickets/:id/messages"]
+  R2 --> R3["Save message<br/>delivery_status = sending"]
+  R3 --> R4["Queue job: send-message"]
+  R4 --> R5{"Channel rules OK?<br/>for example WhatsApp 24-hour window"}
+  R5 -- No --> R6["failed: use an approved template"]
+  R5 -- Yes --> R7["Adapter calls the provider API"]
+  R7 -- OK --> R8["sent + save provider message id"]
+  R7 -- "error or timeout" --> R9["Try again up to 5 times, then failed"]
+  R8 --> R10["Provider webhook: delivered, then read"]
+  R10 --> R11["Socket push: ticks shown to the agent"]
+  classDef built fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef plan fill:#fef3c7,stroke:#d97706,color:#78350f
+  class R1,R2,R3 built
+  class R4,R5,R6,R7,R8,R9,R10,R11 plan
+        </pre>
+        <div class="cap">Green steps work today (the message is saved). Yellow steps are planned.</div>
+      </div>
+
+      <h3>D. The website / Shopify widget <span class="badge b-plan">PLANNED</span></h3>
+      <ol class="steps" data-s="plan">
+        <li>The shop adds one <code>&lt;script&gt;</code> line (or turns on the OmniDesk app embed in Shopify).</li>
+        <li>The widget loads its look and pre-chat form from <code>GET /widget/config</code>.</li>
+        <li>The customer fills the form (name, email) and writes a message.</li>
+        <li>The widget starts a session: OmniDesk creates the customer and gives back a <b>visitor token</b>. The browser keeps it, so the same person is remembered next time.</li>
+        <li>Messages go in with <b>REST</b> (<code>POST /widget/messages</code>). They become a ticket like any other channel.</li>
+        <li>Agent replies come back <b>live</b> with Socket.io. If the customer left the page, they see the reply when they come back.</li>
+        <li>When the ticket is solved, the widget can ask for a rating (CSAT).</li>
+      </ol>
+    </section>
+
+    <!-- 3 -->
+    <section id="s3">
+      <h2><span class="num">3.</span>UML sequence diagrams</h2>
+      <p class="lead">Who talks to whom, in order, from top to bottom.</p>
+
+      <h3>3a. A WhatsApp message comes in <span class="badge b-plan">PLANNED</span></h3>
+      <div class="diagram" data-s="plan">
+        <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Customer
+  participant WA as WhatsApp (Meta)
+  participant API as OmniDesk API
+  participant DB as Postgres
+  participant Q as Queue
+  participant W as Worker
+  participant S as Socket.io
+  actor Agent
+  Customer->>WA: Where is my order?
+  WA->>API: POST /webhooks/whatsapp (signed)
+  API->>API: Check the X-Hub-Signature-256 header
+  API->>DB: Save raw event (skip if already seen)
+  API->>Q: Add job process-incoming
+  API-->>WA: 200 OK (within a few seconds)
+  Q->>W: Run the job
+  W->>DB: find_inbox_by_key(phone_number_id)
+  W->>DB: Find or create the customer
+  W->>DB: Find or create the ticket
+  W->>DB: Insert message (incoming)
+  W->>S: emit message.created
+  S-->>Agent: New message appears live
+        </pre>
+      </div>
+
+      <h3>3b. The agent's reply goes out <span class="badge b-part">PARTLY BUILT</span></h3>
+      <div class="diagram" data-s="part">
+        <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Agent
+  participant API as OmniDesk API
+  participant DB as Postgres
+  participant Q as Queue
+  participant W as Worker
+  participant WA as WhatsApp (Meta)
+  participant S as Socket.io
+  actor Customer
+  Agent->>API: POST /tickets/:id/messages
+  API->>DB: Insert message (outgoing, sending)
+  API-->>Agent: 201 Created
+  Note over Agent,DB: Steps 1 to 3 are BUILT today
+  API->>Q: Add job send-message
+  Q->>W: Run the job
+  W->>WA: Call the send-message API
+  WA-->>W: OK + message id
+  W->>DB: delivery_status = sent
+  W->>S: emit message.updated
+  WA->>Customer: Reply arrives on the phone
+  WA->>API: Webhook: delivered, then read
+  API->>DB: Update delivery_status
+  API->>S: emit message.updated
+  S-->>Agent: Ticks shown
+        </pre>
+      </div>
+
+      <h3>3c. A widget chat <span class="badge b-plan">PLANNED</span></h3>
+      <div class="diagram" data-s="plan">
+        <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Visitor as Shop customer
+  participant WG as Widget script
+  participant API as OmniDesk API
+  participant DB as Postgres
+  participant S as Socket.io
+  actor Agent
+  Visitor->>WG: Opens the shop page
+  WG->>API: GET /widget/config?token=inbox_key
+  API-->>WG: Colors, title, pre-chat fields, online or away
+  Visitor->>WG: Fills the form and types a message
+  WG->>API: POST /widget/sessions
+  API->>DB: Create customer + identity (visitor token)
+  API-->>WG: visitor_token (kept in the browser)
+  WG->>S: Connect and join own room
+  WG->>API: POST /widget/messages
+  API->>DB: Create ticket + incoming message
+  API->>S: emit to the store's agents
+  S-->>Agent: New chat appears live
+  Agent->>API: POST /tickets/:id/messages
+  API->>DB: Save outgoing message
+  API->>S: emit to the visitor's room
+  S-->>WG: Reply appears instantly
+        </pre>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section id="s4">
+      <h2><span class="num">4.</span>Data flow diagram</h2>
+      <p class="lead">Where data goes. Circles = work we do. Cylinders = where data is saved. Rounded boxes = people and outside systems.</p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  CU([Customer])
+  PR([Providers])
+  AG([Agent])
+  AD([Admin])
+  SH([Shopify])
+  P1(("1. Connect<br/>channel"))
+  P2(("2. Receive"))
+  P3(("3. Process"))
+  P4(("4. Push live"))
+  P5(("5. Send reply"))
+  P6(("6. Captain AI"))
+  P7(("7. Sync orders"))
+  D1[("D1 inboxes<br/>+ secrets")]
+  D2[("D2 contacts<br/>+ identities")]
+  D3[("D3 tickets")]
+  D4[("D4 messages")]
+  D5[("D5 webhook_events")]
+  D6[["D6 queue"]]
+  D7[("D7 shopify_orders")]
+  AD -- channel details --> P1 --> D1
+  P1 -- register webhook --> PR
+  CU -- message --> PR -- webhook --> P2
+  CU -- widget message --> P2
+  P2 -- raw event --> D5
+  P2 -- job --> D6 --> P3
+  D1 -- inbox and store --> P3
+  P3 <--> D2
+  P3 --> D3
+  P3 --> D4
+  P3 -- new message --> P4 -- live update --> AG
+  P3 -- if AI is on --> P6 -- draft or reply --> D4
+  AG -- reply --> P5
+  P5 --> D4
+  P5 -- provider API --> PR -- delivers --> CU
+  SH -- order webhooks --> P7 --> D7
+  D7 -. orders shown next to the ticket .-> AG
+        </pre>
+      </div>
+      <div class="wrap"><table>
+        <tr><th>Data store</th><th>Holds</th><th>Status</th></tr>
+        <tr data-s="built"><td>D1 inboxes</td><td>Channel type, settings, public config, encrypted secrets</td><td><span class="badge b-built">TABLE BUILT</span></td></tr>
+        <tr data-s="built"><td>D2 contacts + contact_identities</td><td>The customer, and their id inside each channel (phone, Instagram id, email, visitor token)</td><td><span class="badge b-built">TABLE BUILT</span></td></tr>
+        <tr data-s="built"><td>D3 tickets, D4 messages</td><td>Conversations and every message</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="plan"><td>D5 webhook_events</td><td>Every raw webhook, so nothing is lost and nothing is saved twice</td><td><span class="badge b-plan">NEW TABLE</span></td></tr>
+        <tr data-s="plan"><td>D6 queue</td><td>Jobs waiting for a worker (in Redis)</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="built"><td>D7 shopify_orders</td><td>Orders, shown next to the ticket</td><td><span class="badge b-built">TABLE BUILT</span></td></tr>
+      </table></div>
+    </section>
+
+    <!-- 5 -->
+    <section id="s5">
+      <h2><span class="num">5.</span>Component interaction diagram</h2>
+      <p class="lead">The parts of the system and how they talk.</p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart TB
+  subgraph FE["Frontend - Next.js"]
+    UI1["Settings - Inboxes screens"]
+    UI2["Ticket screen"]
+  end
+  subgraph CS["Customer side"]
+    WJS["widget.js on website or Shopify"]
+  end
+  subgraph API["NestJS API"]
+    G["AuthGuard + forTenant"]
+    M1["InboxesModule"]
+    M2["TicketsModule + MessagesService"]
+    M3["WebhooksModule"]
+    M4["WidgetModule"]
+    M5["ChannelsModule - one adapter per provider"]
+    M6["RealtimeGateway - Socket.io"]
+  end
+  subgraph JOBS["Workers - BullMQ + Redis"]
+    J1["inbound"]
+    J2["outbound"]
+    J3["email-poll"]
+    J4["captain"]
+  end
+  DB[("Supabase Postgres")]
+  PY["Python AI service"]
+  EXT["Providers: Meta, Twilio, Telegram, Email, Shopify"]
+  UI1 -->|REST| M1
+  UI2 -->|REST| M2
+  UI2 <-->|socket| M6
+  WJS -->|REST| M4
+  WJS <-->|socket| M6
+  EXT -->|webhooks| M3
+  M3 --> J1
+  M4 --> J1
+  M2 --> J2
+  J1 --> M5
+  J2 --> M5
+  J3 --> M5
+  M5 -->|provider APIs| EXT
+  J1 --> J4 --> PY
+  M1 --> DB
+  M2 --> DB
+  J1 --> DB
+  J2 --> DB
+  J1 --> M6
+  J2 --> M6
+  classDef built fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef part fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+  classDef plan fill:#fef3c7,stroke:#d97706,color:#78350f
+  class G,M1,M2,DB built
+  class UI1,UI2 part
+  class M3,M4,M5,M6,J1,J2,J3,J4,PY,WJS plan
+        </pre>
+        <div class="cap">Green = built, blue = built with demo data, yellow = planned.</div>
+      </div>
+
+      <h3>The one idea that keeps the code simple: adapters <span class="badge b-plan">PLANNED</span></h3>
+      <p>Every channel gets one small file with the <b>same 3 functions</b>. The rest of the code (tickets, contacts, socket) never cares which channel it is.</p>
+<pre data-s="plan"><code>// src/modules/channels/channel-adapter.ts
+export interface ChannelAdapter {
+  verify(request): boolean;                            // is this webhook really from the provider?
+  parse(body): IncomingMessage[];                      // provider format  →  our simple format
+  send(inbox, customerId, text): Promise&lt;{ externalId: string }&gt;;  // our reply  →  provider
+}
+
+// Our simple format, the same for every channel
+type IncomingMessage = {
+  channelKey: string;   // which inbox: WhatsApp phone_number_id, Instagram id, widget token…
+  sourceId: string;     // who wrote: phone number, Instagram user id, email address, visitor token
+  name?: string;        // customer name, if the provider gives it
+  text: string;
+  externalId: string;   // the provider's message id (stops duplicates)
+  attachments: { url: string; type: string }[];
+};</code></pre>
+<pre data-s="plan"><code>src/modules/
+├── channels/            one adapter per provider
+│   ├── whatsapp.adapter.ts
+│   ├── meta.adapter.ts        (Instagram + Messenger)
+│   ├── email.adapter.ts       (forwarding, IMAP, SMTP)
+│   ├── twilio.adapter.ts      (SMS)
+│   └── telegram.adapter.ts
+├── webhooks/            public URLs the providers call
+├── widget/              public API for the website widget
+├── realtime/            Socket.io gateway
+└── queue/               jobs + workers</code></pre>
+    </section>
+
+    <!-- 6 -->
+    <section id="s6">
+      <h2><span class="num">6.</span>Database operations and ERD</h2>
+      <p class="lead">Most tables already exist. Only a few small additions are needed.</p>
+      <div class="diagram">
+        <pre class="mermaid">
+erDiagram
+  tenants ||--o{ inboxes : has
+  inboxes ||--o| inbox_email_settings : "email only"
+  inboxes ||--o{ inbox_members : "agents who see it"
+  inboxes ||--o{ inbox_business_hours : "open hours"
+  inboxes ||--o{ message_templates : "WhatsApp only"
+  captain_assistants |o--o{ inboxes : "answers in"
+  inboxes ||--o{ contact_identities : "who wrote here"
+  contacts ||--o{ contact_identities : "one person, many channels"
+  inboxes ||--o{ tickets : receives
+  contacts ||--o{ tickets : opens
+  tickets ||--o{ messages : contains
+  messages ||--o{ message_attachments : files
+  messages ||--o| ai_drafts : "if AI draft"
+  contacts ||--o{ shopify_orders : buys
+  inboxes ||--o{ webhook_events : "NEW"
+  inboxes {
+    uuid id PK
+    uuid tenant_id FK
+    text channel_type
+    jsonb config "public details"
+    bytea secrets_encrypted "API keys"
+    jsonb widget_settings
+    text channel_key "NEW"
+    text connection_status "NEW"
+  }
+  contact_identities {
+    uuid contact_id FK
+    uuid inbox_id FK
+    text source_id "phone, IG id, email, visitor token"
+  }
+  tickets {
+    uuid id PK
+    int number
+    text status
+    text external_id "email thread id"
+    uuid follow_up_of_id "old closed ticket"
+  }
+  messages {
+    uuid id PK
+    text kind "incoming, outgoing, note..."
+    text external_id "provider message id"
+    text delivery_status "sending to read"
+  }
+  webhook_events {
+    uuid id PK
+    text provider
+    text external_id "UNIQUE, stops duplicates"
+    jsonb payload
+    text status "received, processed, failed, ignored"
+  }
+        </pre>
+      </div>
+
+      <h3>What happens in the database, step by step</h3>
+      <div class="wrap"><table>
+        <tr><th>Step</th><th>Table</th><th>Operation</th><th>Status</th></tr>
+        <tr data-s="built"><td>Admin adds an inbox</td><td><code>inboxes</code></td><td>INSERT</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="plan"><td>Save the provider keys</td><td><code>inboxes.secrets_encrypted</code>, <code>inbox_email_settings</code></td><td>UPDATE (encrypted first)</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Webhook arrives</td><td><code>webhook_events</code></td><td>INSERT … ON CONFLICT DO NOTHING</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Which inbox and store?</td><td><code>find_inbox_by_key()</code></td><td>SELECT (safe database function)</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="part"><td>Find or create the customer</td><td><code>contact_identities</code>, <code>contacts</code></td><td>SELECT by (inbox, source_id); if none, INSERT both</td><td><span class="badge b-part">TABLES BUILT</span></td></tr>
+        <tr data-s="part"><td>Find or create the ticket</td><td><code>tickets</code></td><td>SELECT latest not-closed; else INSERT with the next number</td><td><span class="badge b-part">CREATE BUILT</span></td></tr>
+        <tr data-s="part"><td>Save the message</td><td><code>messages</code></td><td>INSERT kind = incoming (skip if the external_id is already there)</td><td><span class="badge b-part">TABLE BUILT</span></td></tr>
+        <tr data-s="built"><td>Update ticket times</td><td><code>tickets</code></td><td>Trigger <code>touch_ticket_on_message</code></td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="built"><td>Agent reply</td><td><code>messages</code></td><td>INSERT kind = outgoing</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="plan"><td>Delivered / read</td><td><code>messages.delivery_status</code></td><td>UPDATE (only moves forward)</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Shopify order webhook</td><td><code>shopify_orders</code></td><td>UPSERT by shopify_order_id</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+      </table></div>
+
+      <div class="callout">
+        <b>Store safety with webhooks.</b> A webhook has no logged-in user and no <code>x-tenant-id</code> header.
+        So we first ask a small safe database function, <code>find_inbox_by_key(channel_type, key)</code>, "which inbox and which store is this?"
+        After that, all work runs inside <code>forTenant(storeId)</code>, so the normal store rules (Row Level Security) still protect everything.
+      </div>
+
+      <details data-s="plan">
+        <summary>The small database change (proposed migration 004)</summary>
+<pre><code>-- Which provider account belongs to which inbox (WhatsApp phone_number_id, Instagram id, widget token…)
+ALTER TABLE inboxes
+  ADD COLUMN channel_key text,
+  ADD COLUMN connection_status text NOT NULL DEFAULT 'pending'
+    CHECK (connection_status IN ('pending', 'connected', 'error', 'disconnected')),
+  ADD COLUMN last_error text;
+CREATE UNIQUE INDEX inboxes_channel_key_uq ON inboxes (channel_type, channel_key) WHERE channel_key IS NOT NULL;
+
+-- Every raw webhook (a system table: only the webhook code uses it)
+CREATE TABLE webhook_events (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  provider     text NOT NULL,
+  external_id  text NOT NULL,
+  inbox_id     uuid REFERENCES inboxes(id) ON DELETE SET NULL,
+  payload      jsonb NOT NULL,
+  status       text NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'failed', 'ignored')),
+  error        text,
+  received_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider, external_id)
+);
+
+-- "Which inbox and store is this webhook for?" (works without a logged-in user)
+CREATE FUNCTION find_inbox_by_key(p_channel text, p_key text)
+RETURNS TABLE (inbox_id uuid, tenant_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT id, tenant_id FROM inboxes WHERE channel_type = p_channel AND channel_key = p_key
+$$;</code></pre>
+      </details>
+    </section>
+
+    <!-- 7 -->
+    <section id="s7">
+      <h2><span class="num">7.</span>API request and response flow</h2>
+      <p class="lead">Every URL this feature uses. Agent URLs need a login. Webhook and widget URLs are public, but are protected by a signature or an inbox key.</p>
+      <div class="wrap"><table>
+        <tr><th>Who calls</th><th>Request</th><th>Answer</th><th>Status</th></tr>
+        <tr data-s="built"><td>Admin</td><td><code>GET /inboxes</code></td><td>List of inboxes (no secrets)</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="built"><td>Admin</td><td><code>POST /inboxes</code></td><td>201 + the new inbox</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="built"><td>Admin</td><td><code>PATCH /inboxes/:id</code>, <code>DELETE /inboxes/:id</code></td><td>Updated inbox / 409 if it still has tickets</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="plan"><td>Admin</td><td><code>POST /inboxes/:id/connect</code></td><td>Tests the keys, saves them encrypted, returns <code>connection_status</code></td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="built"><td>Agent</td><td><code>GET</code> / <code>POST /tickets/:id/messages</code></td><td>Messages / 201 + the saved reply</td><td><span class="badge b-built">BUILT</span></td></tr>
+        <tr data-s="plan"><td>Meta (setup check)</td><td><code>GET /webhooks/whatsapp?hub.challenge=…</code></td><td>Sends the challenge number back</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Providers</td><td><code>POST /webhooks/whatsapp</code>, <code>/webhooks/meta</code>, <code>/webhooks/twilio</code>, <code>/webhooks/telegram/:secret</code>, <code>/webhooks/email</code>, <code>/webhooks/shopify</code></td><td>200 right away, the work happens in the queue</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Widget</td><td><code>GET /widget/config?token=…</code></td><td>Look, pre-chat fields, online or away</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Widget</td><td><code>POST /widget/sessions</code></td><td><code>visitor_token</code> for this customer</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+        <tr data-s="plan"><td>Widget</td><td><code>POST /widget/messages</code>, <code>GET /widget/messages?after=…</code></td><td>Saved message / messages they missed</td><td><span class="badge b-plan">PLANNED</span></td></tr>
+      </table></div>
+
+      <details open>
+        <summary>Example: WhatsApp sends us a message (shortened)</summary>
+<pre><code>POST /webhooks/whatsapp
+X-Hub-Signature-256: sha256=7d38…   ← we check this with our Meta app secret
+
+{
+  "object": "whatsapp_business_account",
+  "entry": [{ "changes": [{ "value": {
+    "metadata": { "phone_number_id": "109876543210" },          ← tells us WHICH inbox
+    "contacts": [{ "profile": { "name": "Sara Ahmed" }, "wa_id": "923001234567" }],
+    "messages": [{
+      "from": "923001234567",                                     ← WHO wrote (source_id)
+      "id":   "wamid.HBgMOTIz…",                                  ← provider id (stops duplicates)
+      "type": "text",
+      "text": { "body": "Where is my order 4821?" }
+    }]
+  }}]}]
+}
+
+→ 200 OK   (answer fast; the queue does the rest)</code></pre>
+      </details>
+
+      <details>
+        <summary>Example: the WhatsApp adapter turns it into our simple format</summary>
+<pre><code>{
+  "channelKey": "109876543210",
+  "sourceId":   "923001234567",
+  "name":       "Sara Ahmed",
+  "text":       "Where is my order 4821?",
+  "externalId": "wamid.HBgMOTIz…",
+  "attachments": []
+}</code></pre>
+      </details>
+
+      <details>
+        <summary>Example: the agent replies (this part works today)</summary>
+<pre><code>POST /tickets/71000000-0000-0000-0000-000000000001/messages
+Authorization: Bearer &lt;access_token&gt;
+x-tenant-id: 11111111-1111-1111-1111-111111111111
+
+{ "kind": "outgoing", "content": "Your order ships today!" }
+
+→ 201 Created
+{
+  "id": "…", "kind": "outgoing", "sender_type": "member", "sender_name": "Alex Mercer",
+  "content": "Your order ships today!", "delivery_status": null, "created_at": "…"
+}
+// planned: delivery_status starts as "sending", and the queue sends it to WhatsApp</code></pre>
+      </details>
+
+      <details>
+        <summary>Example: the widget starts a chat</summary>
+<pre><code>POST /widget/sessions
+{ "token": "web_9f3k…", "name": "Hamza", "email": "hamza@example.com" }
+
+→ 201 Created
+{ "visitor_token": "vt_Q2x8…", "contact_id": "…" }
+
+POST /widget/messages
+X-Visitor-Token: vt_Q2x8…
+{ "content": "Is the 50ml serum in stock?" }
+
+→ 201 Created  (the ticket is created; agents see it live)</code></pre>
+      </details>
+    </section>
+
+    <!-- 8 -->
+    <section id="s8">
+      <h2><span class="num">8.</span>Events, queues and webhooks <span class="badge b-plan">ALL PLANNED</span></h2>
+      <p class="lead">Webhooks bring messages in. The queue does the slow work. The socket shows the result live.</p>
+
+      <div class="diagram" data-s="plan">
+        <pre class="mermaid">
+flowchart LR
+  WH["Webhook in"] --> E[("webhook_events")]
+  WH --> Q1[["inbound queue"]]
+  WD["Widget message"] --> Q1
+  Q1 --> W1["Worker: save contact,<br/>ticket, message"]
+  W1 --> SK["Socket.io"]
+  W1 --> Q4[["captain queue"]]
+  Q4 --> AI["Python AI"]
+  AR["Agent reply"] --> Q2[["outbound queue"]]
+  Q2 --> W2["Worker: call the provider API"]
+  W2 --> SK
+  T["Every 60 seconds"] --> Q3[["email-poll queue"]]
+  Q3 --> W3["Worker: read new IMAP emails"]
+  W3 --> Q1
+        </pre>
+      </div>
+
+      <h3>Webhooks that come in</h3>
+      <div class="wrap"><table>
+        <tr><th>Provider</th><th>Our URL</th><th>How we know it is real</th><th>Events we use</th></tr>
+        <tr data-s="plan"><td>WhatsApp</td><td><code>/webhooks/whatsapp</code></td><td><code>X-Hub-Signature-256</code> (Meta app secret)</td><td>new message, sent / delivered / read / failed</td></tr>
+        <tr data-s="plan"><td>Instagram + Messenger</td><td><code>/webhooks/meta</code></td><td><code>X-Hub-Signature-256</code></td><td>new message, read</td></tr>
+        <tr data-s="plan"><td>SMS (Twilio)</td><td><code>/webhooks/twilio</code></td><td><code>X-Twilio-Signature</code></td><td>new SMS, delivery status</td></tr>
+        <tr data-s="plan"><td>Telegram</td><td><code>/webhooks/telegram/:secret</code></td><td><code>X-Telegram-Bot-Api-Secret-Token</code></td><td>new message</td></tr>
+        <tr data-s="plan"><td>Email (forwarding)</td><td><code>/webhooks/email</code></td><td>Signature from the inbound email service</td><td>new email</td></tr>
+        <tr data-s="plan"><td>Shopify</td><td><code>/webhooks/shopify</code></td><td><code>X-Shopify-Hmac-Sha256</code></td><td>orders created / updated, customers, app uninstalled</td></tr>
+      </table></div>
+
+      <h3>Queues</h3>
+      <div class="wrap"><table>
+        <tr><th>Queue</th><th>Job</th><th>If it fails</th></tr>
+        <tr data-s="plan"><td><code>inbound</code></td><td>Turn one incoming message into contact + ticket + message</td><td>Retry 5 times (10s, 30s, 1m, 5m, 15m), then mark the webhook event "failed"</td></tr>
+        <tr data-s="plan"><td><code>outbound</code></td><td>Send an agent reply to the provider</td><td>Retry 5 times, then the message shows "failed" with a Retry button</td></tr>
+        <tr data-s="plan"><td><code>email-poll</code></td><td>Every 60 seconds, read new emails from IMAP inboxes</td><td>Try again next minute; after many fails set the inbox to "error"</td></tr>
+        <tr data-s="plan"><td><code>captain</code></td><td>Ask the Python AI for a reply or a draft</td><td>Retry 2 times, then leave the ticket for a human</td></tr>
+        <tr data-s="plan"><td><code>shopify-sync</code></td><td>Save orders and customers from Shopify</td><td>Retry 5 times</td></tr>
+      </table></div>
+
+      <h3>Socket.io rooms and events</h3>
+      <div class="wrap"><table>
+        <tr><th>Room</th><th>Who is in it</th><th>Events</th></tr>
+        <tr data-s="plan"><td><code>store:&lt;id&gt;</code></td><td>All agents of a store</td><td><code>ticket.created</code>, <code>ticket.updated</code></td></tr>
+        <tr data-s="plan"><td><code>ticket:&lt;id&gt;</code></td><td>Agents with this ticket open</td><td><code>message.created</code>, <code>message.updated</code> (ticks), <code>typing</code></td></tr>
+        <tr data-s="plan"><td><code>agent:&lt;id&gt;</code></td><td>One agent</td><td><code>notification.created</code></td></tr>
+        <tr data-s="plan"><td><code>widget:&lt;visitor&gt;</code></td><td>One website customer</td><td><code>message.created</code>, <code>agent.typing</code>, <code>chat.away</code></td></tr>
+      </table></div>
+      <p style="color:var(--muted);font-size:13px">The socket connects with the same login token. You can only join rooms of your own store. The widget joins only its own visitor room.</p>
+    </section>
+
+    <!-- 9 -->
+    <section id="s9">
+      <h2><span class="num">9.</span>Error handling and edge cases</h2>
+      <p class="lead">What can go wrong, and what we do about it.</p>
+      <div class="wrap"><table>
+        <tr><th>What happens</th><th>What we do</th></tr>
+        <tr><td>Someone sends a fake webhook</td><td>The signature is wrong → reply 401, save nothing.</td></tr>
+        <tr><td>The provider sends the same webhook twice (they retry)</td><td><code>webhook_events</code> is unique by provider id, and messages are unique by <code>external_id</code> → saved once.</td></tr>
+        <tr><td>Our server is slow</td><td>Reply 200 first, do the work in the queue. Otherwise Meta keeps retrying and may turn the webhook off.</td></tr>
+        <tr><td>Webhook for a number that is not connected</td><td>Reply 200, mark the event "ignored", log it. (No retry storm.)</td></tr>
+        <tr><td>Two stores try to connect the same WhatsApp number</td><td>Unique (channel_type, channel_key) → 409 "already connected in another store".</td></tr>
+        <tr><td>Access token expired or removed</td><td>Sending fails with 401 → inbox status "error", admins get a notification, the message shows "failed".</td></tr>
+        <tr><td>WhatsApp: more than 24 hours since the customer's last message</td><td>Free text is not allowed → the agent must pick an approved template (<code>message_templates</code>).</td></tr>
+        <tr><td>Provider is down, or says "too many requests" (429)</td><td>Retry with a growing wait, 5 times → then "failed" with a Retry button.</td></tr>
+        <tr><td>"Read" arrives before "delivered"</td><td>Status only moves forward: sending → sent → delivered → read.</td></tr>
+        <tr><td>Customer is blocked</td><td>Save the message, but no alerts and no AI reply.</td></tr>
+        <tr><td>Out-of-office emails bouncing back and forth</td><td>Ignore emails marked as automatic replies, and emails from our own address.</td></tr>
+        <tr><td>IMAP reads the same email twice</td><td>The email's Message-ID is the <code>external_id</code> → saved once.</td></tr>
+        <tr><td>File is too big or a type we don't support</td><td>Save the message with a note "file not saved", so the agent still sees it.</td></tr>
+        <tr><td>Widget spam</td><td>Limit messages per visitor and per IP; the inbox key only works on the shop's own domain.</td></tr>
+        <tr><td>Customer left the page before the agent replied</td><td>The reply is saved; it shows on their next visit. If they gave an email, a copy can be emailed.</td></tr>
+        <tr><td>Agent's internet drops</td><td>The socket reconnects and loads the messages since the last one it had.</td></tr>
+        <tr><td>Worker crashes in the middle of a job</td><td>The job runs again. Every step is "find or create", so running it twice is safe.</td></tr>
+        <tr><td>Webhook has no store header</td><td>Find the store from the inbox key with the safe function, then use <code>forTenant</code>. Store rules stay on.</td></tr>
+      </table></div>
+      <div class="callout warn"><b>For testing on a laptop:</b> providers can't call <code>localhost</code>. You need a public URL that points to your laptop (a tunnel like ngrok or Cloudflare Tunnel). The queue also needs Redis (local, or a free hosted one like Upstash).</div>
+    </section>
+
+    <!-- 10 -->
+    <section id="s10">
+      <h2><span class="num">10.</span>States and transitions</h2>
+      <p class="lead">The different "states" things move through.</p>
+
+      <div class="grid2">
+        <div>
+          <h3>Inbox connection <span class="badge b-plan">PLANNED</span></h3>
+          <div class="diagram" data-s="plan"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> pending : Admin adds inbox
+  pending --> connected : Keys work
+  pending --> error : Wrong keys
+  error --> connected : Admin fixes keys
+  connected --> error : Token expired
+  connected --> disconnected : Admin disconnects
+  disconnected --> pending : Reconnect
+          </pre></div>
+        </div>
+        <div>
+          <h3>Message delivery <span class="badge b-part">STATUS COLUMN BUILT</span></h3>
+          <div class="diagram" data-s="part"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> sending : Agent clicks Send
+  sending --> sent : Provider accepted
+  sending --> failed : 5 tries failed
+  sent --> delivered : Provider webhook
+  delivered --> read : Provider webhook
+  sent --> failed : Provider says failed
+  failed --> sending : Agent clicks Retry
+  read --> [*]
+          </pre></div>
+        </div>
+        <div>
+          <h3>Ticket, when messages arrive <span class="badge b-part">STATUSES BUILT</span></h3>
+          <div class="diagram" data-s="part"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> new : First customer message
+  new --> open : First agent reply
+  open --> pending : Waiting for the customer
+  pending --> open : Customer writes again
+  open --> solved : Agent solves
+  solved --> open : Customer writes again
+  solved --> closed : Auto close after X days
+  closed --> [*]
+  note right of closed : A new message makes a NEW ticket, linked by follow_up_of_id
+          </pre></div>
+        </div>
+        <div>
+          <h3>Widget chat <span class="badge b-plan">PLANNED</span></h3>
+          <div class="diagram" data-s="plan"><pre class="mermaid">
+stateDiagram-v2
+  state "Chat button" as bubble
+  state "Pre-chat form" as prechat
+  state "Chatting" as chatting
+  state "Away message" as away
+  state "Rating" as csat
+  [*] --> bubble
+  bubble --> prechat : Opens chat, form on
+  bubble --> chatting : Opens chat, form off
+  prechat --> chatting : Form sent
+  chatting --> away : Outside business hours
+  away --> chatting : Agent replies later
+  chatting --> csat : Ticket solved
+  csat --> [*]
+          </pre></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- build order -->
+    <section id="s11">
+      <h2>What to build next, in order</h2>
+      <p class="lead">Each step can be tested on its own before the next one.</p>
+      <ol class="steps">
+        <li><b>Database change</b>: channel key, connection status, <code>webhook_events</code>, <code>find_inbox_by_key()</code>.</li>
+        <li><b>Queue + Socket.io</b>: the base that every channel uses.</li>
+        <li><b>Website widget</b>: easiest to test, no approval from Meta needed.</li>
+        <li><b>Shopify</b>: app embed for the widget + order sync.</li>
+        <li><b>WhatsApp</b>: needs a Meta app and a test number.</li>
+        <li><b>Instagram + Messenger</b>: "Log in with Facebook".</li>
+        <li><b>Email</b>: forwarding first, then IMAP / SMTP, then Google / Microsoft login.</li>
+        <li><b>SMS + Telegram</b>.</li>
+      </ol>
+    </section>
+  </main>
+</div>
+
+<script>
+  // ---------- Channel picker ----------
+  const providers = {
+    "WhatsApp": {
+      give: "Phone number, Phone Number ID, WhatsApp Business Account ID, access token, webhook verify token",
+      inn: "Webhook from Meta (instant)",
+      out: "WhatsApp Cloud API",
+      key: "phone_number_id",
+      rule: "Free replies only within 24 hours of the customer's last message. After that, only approved templates."
+    },
+    "Instagram": {
+      give: "Log in with Facebook, then choose the Instagram business account (the token is saved by itself)",
+      inn: "Webhook from Meta (instant)",
+      out: "Meta Graph API",
+      key: "Instagram account id",
+      rule: "Replies allowed within 24 hours of the customer's last message (7 days for a human agent)."
+    },
+    "Messenger": {
+      give: "Log in with Facebook, then choose the Facebook page",
+      inn: "Webhook from Meta (instant)",
+      out: "Meta Graph API",
+      key: "Facebook page id",
+      rule: "Same 24-hour rule as Instagram."
+    },
+    "Email": {
+      give: "Option 1: nothing, we give a forwarding address. Option 2: IMAP + SMTP host, port, email, password. Option 3: Log in with Google / Microsoft.",
+      inn: "Forwarding (instant) or IMAP polling (every 60 seconds)",
+      out: "SMTP, or the Gmail / Outlook API",
+      key: "forward_to_address or email address",
+      rule: "Replies stay in the same email thread (Message-ID headers). Automatic replies are ignored."
+    },
+    "Website widget": {
+      give: "Website name and domain, colors and title (Widget builder tab)",
+      inn: "Our own widget API (REST)",
+      out: "Socket.io push to the visitor (no outside provider)",
+      key: "public widget token",
+      rule: "No login for the customer. A visitor token in the browser remembers them."
+    },
+    "Shopify chat": {
+      give: "Store URL, then install the OmniDesk Shopify app (the token is saved by itself)",
+      inn: "Same widget API. Orders come from Shopify webhooks.",
+      out: "Socket.io push to the visitor",
+      key: "shop domain + widget token",
+      rule: "If the shopper is logged in to the shop, their email links the chat to their orders."
+    },
+    "SMS (Twilio)": {
+      give: "Twilio Account SID, auth token, phone number",
+      inn: "Webhook from Twilio (instant)",
+      out: "Twilio API",
+      key: "phone number",
+      rule: "Long texts are split into parts by the phone company. The signature header must be checked."
+    },
+    "Telegram": {
+      give: "Bot token (from Telegram's BotFather)",
+      inn: "Webhook from Telegram (instant)",
+      out: "Telegram Bot API",
+      key: "bot id",
+      rule: "The webhook URL has a secret part, and Telegram sends a secret header we check."
+    }
+  };
+  const tabs = document.getElementById('provider-tabs');
+  const panel = document.getElementById('provider-panel');
+  function showProvider(name) {
+    const p = providers[name];
+    tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.name === name));
+    panel.innerHTML = `
+      <div class="row"><b>User gives</b><span>${p.give}</span></div>
+      <div class="row"><b>Messages come in by</b><span>${p.inn}</span></div>
+      <div class="row"><b>Replies go out by</b><span>${p.out}</span></div>
+      <div class="row"><b>How we know the inbox</b><span><code>${p.key}</code></span></div>
+      <div class="row"><b>Special rule</b><span>${p.rule}</span></div>
+      <div class="row"><b>Status</b><span><span class="badge b-plan">PLANNED</span> (the inbox itself can already be saved with <code>POST /inboxes</code>)</span></div>`;
+  }
+  Object.keys(providers).forEach((name) => {
+    const b = document.createElement('button');
+    b.textContent = name; b.dataset.name = name;
+    b.onclick = () => showProvider(name);
+    tabs.appendChild(b);
+  });
+  showProvider('WhatsApp');
+
+  // ---------- Built / planned filter ----------
+  document.getElementById('filter').addEventListener('click', (e) => {
+    const f = e.target.dataset.f; if (!f) return;
+    document.querySelectorAll('#filter button').forEach(b => b.classList.toggle('on', b === e.target));
+    document.body.classList.toggle('only-built', f === 'built');
+    document.body.classList.toggle('only-plan', f === 'plan');
+  });
+
+  // ---------- Highlight the section in the menu while scrolling ----------
+  const links = [...document.querySelectorAll('#nav a')];
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (en.isIntersecting) links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    });
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('main section').forEach(s => observer.observe(s));
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default', securityLevel: 'strict', flowchart: { useMaxWidth: true } });
+</script>
+</body>
+</html>
