@@ -1,0 +1,4 @@
+# Theme app extension: lets a shop turn the OmniDesk chat on from
+# Online Store → Themes → Customize → App embeds → "OmniDesk chat" (no code to paste)
+name = "OmniDesk chat"
+type = "theme"

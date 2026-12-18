@@ -1,0 +1,9 @@
+{
+  "questions": [
+    {
+      "query": "Where is my order #1001?",
+      "expected_intent": "order_tracking",
+      "expected_decision": "AUTO_SEND"
+    }
+  ]
+}

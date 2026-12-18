@@ -1,0 +1,25 @@
+{% comment %}
+  The OmniDesk chat widget on the shop. The shop domain is the widget token of the "Shopify chat" inbox.
+  When the shopper is logged in, their name and email go with the chat, so their orders show up next to the ticket.
+{% endcomment %}
+<script
+  src="{{ block.settings.api_url }}/widget.js"
+  data-token="{{ shop.permanent_domain }}"
+  {% if customer %}data-name="{{ customer.name | escape }}" data-email="{{ customer.email | escape }}"{% endif %}
+  defer
+></script>
+
+{% schema %}
+{
+  "name": "OmniDesk chat",
+  "target": "body",
+  "settings": [
+    {
+      "type": "text",
+      "id": "api_url",
+      "label": "OmniDesk API address",
+      "default": "https://YOUR-API"
+    }
+  ]
+}
+{% endschema %}

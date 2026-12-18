@@ -1,0 +1,61 @@
+# OmniDesk backend services
+#
+#   make db     → only Postgres + Redis (run the API on your laptop with `make api`)
+#   make up     → everything in Docker (Postgres, Redis, NestJS API, Python AI service)
+#
+services:
+  postgres:
+    image: pgvector/pgvector:pg17          # Postgres 17 + the vector extension (Captain FAQ search)
+    container_name: omnidesk-postgres
+    environment:
+      POSTGRES_DB: omnidesk
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-omnidesk_app}   # password of the user the API connects as
+      LOAD_DEMO_DATA: ${LOAD_DEMO_DATA:-true}
+    ports:
+      - "5433:5432"                         # 5433 on your laptop, so it never clashes with another Postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./database:/database:ro
+      - ./database/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d omnidesk"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine                   # background jobs and live updates (used from phase 2)
+    container_name: omnidesk-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+  nest-api:
+    profiles: ["app"]
+    build: ./nest-service
+    container_name: omnidesk-api
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgresql://omnidesk_app:${APP_DB_PASSWORD:-omnidesk_app}@postgres:5432/omnidesk
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/omnidesk
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      AI_SERVICE_URL: http://ai-service:8000
+      CORS_ORIGIN: http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-service:
+    profiles: ["app"]
+    build: ./ai-service
+    container_name: omnidesk-ai
+    ports:
+      - "8000:8000"
+
+volumes:
+  postgres-data:
+  redis-data:

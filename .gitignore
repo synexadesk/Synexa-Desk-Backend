@@ -1,0 +1,156 @@
+# ==============================================================================
+# Root .gitignore for Shopify Management Monorepo
+# (Covers Next.js frontend, NestJS backend, Python AI service, and environments)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Dependencies & Package Managers
+# ------------------------------------------------------------------------------
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+.yarn/cache
+.yarn/unplugged
+.yarn/build-state.yml
+.yarn/install-state.gz
+.pnpm-store/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ------------------------------------------------------------------------------
+# 2. Next.js (inbox-frontend)
+# ------------------------------------------------------------------------------
+.next/
+**/.next/
+out/
+**/out/
+build/
+**/build/
+.vercel
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# ------------------------------------------------------------------------------
+# 3. NestJS (inbox-backend/nest-service)
+# ------------------------------------------------------------------------------
+dist/
+**/dist/
+# Storage & Local runtime uploads (preserve directory structure via .gitkeep)
+storage/*
+**/storage/*
+!storage/.gitkeep
+!**/storage/.gitkeep
+
+# ------------------------------------------------------------------------------
+# 4. Python & AI Service (inbox-backend/ai-service)
+# ------------------------------------------------------------------------------
+# Bytecode & Caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+
+# Local AI knowledge data
+data/
+**/data/
+
+# Virtual Environments
+.venv/
+**/.venv/
+venv/
+**/venv/
+ENV/
+env/
+
+# Packaging & Distribution
+*.egg-info/
+*.egg
+.eggs/
+develop-eggs/
+dist/
+build/
+parts/
+wheels/
+share/python-wheels/
+pip-wheel-metadata/
+
+# Testing & Linting
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+**/.mypy_cache/
+.ruff_cache/
+**/.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.nox/
+.tox/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ------------------------------------------------------------------------------
+# 5. Environment Variables & Secrets
+# ------------------------------------------------------------------------------
+.env
+.env.*
+*.env
+**/.env
+**/.env.*
+
+# Keep example files tracked
+!.env.example
+!*.env.example
+!**/.env.example
+
+# Credentials & Keys
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+
+# ------------------------------------------------------------------------------
+# 6. Databases & Local Data
+# ------------------------------------------------------------------------------
+*.sqlite
+*.sqlite3
+*.db
+
+# ------------------------------------------------------------------------------
+# 7. Operating System & Editor Files
+# ------------------------------------------------------------------------------
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDEs & Editors
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+dist/
+uploads/
+ai-service/data/

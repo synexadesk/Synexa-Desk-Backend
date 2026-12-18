@@ -1,0 +1,27 @@
+# The OmniDesk Shopify app (deploy with the Shopify CLI:  shopify app deploy)
+# Replace YOUR-API with your OmniDesk API address (the same as PUBLIC_URL in nest-service/.env)
+# and client_id with the app's Client ID from the Shopify Partner dashboard.
+
+client_id = "YOUR_SHOPIFY_API_KEY"
+name = "OmniDesk"
+application_url = "https://YOUR-API"
+embedded = false
+
+[access_scopes]
+scopes = "read_orders,read_customers"
+
+[auth]
+redirect_urls = ["https://YOUR-API/shopify/callback"]
+
+[webhooks]
+api_version = "2025-07"
+
+  # Orders → shown next to the customer's tickets in OmniDesk
+  [[webhooks.subscriptions]]
+  topics = ["orders/create", "orders/updated", "app/uninstalled"]
+  uri = "https://YOUR-API/webhooks/shopify"
+
+  # Privacy webhooks every Shopify app must answer
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "https://YOUR-API/webhooks/shopify"
