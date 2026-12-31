@@ -32,13 +32,18 @@ async function startFakeAiServer() {
     },
   });
 
+  // POST /v1/priority (a chat the AI does not answer): kept apart, so `requests` stays the AI's reply calls only
+  const priorityRequests: FakeAiRequest[] = [];
+  let nextPriority: (body: any) => { status?: number; payload: object } = () => ({ payload: { priority: 'normal', topic: null, label: null, source: 'rules' } });
+
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
       const body = JSON.parse(raw || '{}');
-      requests.push({ headers: req.headers, body });
-      const { status = 200, payload } = nextReply(body);
+      const forPriority = req.url === '/v1/priority';
+      (forPriority ? priorityRequests : requests).push({ headers: req.headers, body });
+      const { status = 200, payload } = (forPriority ? nextPriority : nextReply)(body);
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(payload));
     });
@@ -49,8 +54,12 @@ async function startFakeAiServer() {
   return {
     url: `http://127.0.0.1:${port}`,
     requests,
+    priorityRequests,
     setHandler: (fn: typeof nextReply) => {
       nextReply = fn;
+    },
+    setPriorityHandler: (fn: typeof nextPriority) => {
+      nextPriority = fn;
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
@@ -138,6 +147,7 @@ describe('Captain AI module (message_created -> /v1/reply -> outcome)', () => {
     env.aiServiceUrl = fakeAi.url;
     env.captainMonthlyTokenBudget = 500_000;
     fakeAi.requests.length = 0;
+    fakeAi.priorityRequests.length = 0;
     fakeProvider.calls.length = 0;
   });
 
@@ -369,14 +379,18 @@ describe('Captain AI module (message_created -> /v1/reply -> outcome)', () => {
     expect(fakeProvider.calls.some((c) => c.body?.text === 'Glad we could help, closing ticket.')).toBe(true);
   });
 
-  it('handles AI server HTTP 500 error: assigns agent, notifies, writes error run, sends nothing to customer', async () => {
+  // The note the team sees under a chat the AI could not answer (with the Retry button)
+  const failureNotes = async (ticketId: string) =>
+    (await api(app, alexToken).get(`/tickets/${ticketId}/messages`).expect(200)).body.filter((m: any) => m.content_attributes?.type === 'ai_failed');
+
+  it('AI service down (HTTP 500): a person takes the chat, the customer is told, a note says why, an error run is written', async () => {
     env.aiServiceUrl = fakeAi.url;
     env.captainMonthlyTokenBudget = 0;
 
     fakeAi.setHandler(() => ({ status: 500, payload: { detail: 'Internal error' } }));
     const failed = await sendCustomerMessage(aiInboxId, 'e2e-src-fail', 'E2E AI down test');
     if (failed.duplicate) throw new Error('unexpected duplicate');
-    expect(fakeProvider.calls).toHaveLength(0);
+    expect(fakeProvider.calls.map((c) => c.body?.text)).toEqual(['Connecting you to our team now.']); // the hand-off message, nothing else
     const failedTicket = (await api(app, alexToken).get(`/tickets/${failed.ticket.id}`).expect(200)).body;
     expect(failedTicket.assigned_to_ai).toBe(false);
     expect(failedTicket.assignee_member_id).toBeTruthy();
@@ -394,7 +408,154 @@ describe('Captain AI module (message_created -> /v1/reply -> outcome)', () => {
       await db.end();
     }
 
+    const notes = await failureNotes(failed.ticket.id);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({
+      kind: 'activity',
+      content: 'The AI could not reply, so a person has this chat now. Why: A technical error stopped the AI (AI service returned HTTP 500).',
+    });
     const failedRuns = (await api(app, alexToken).get(`/captain/runs?ticket_id=${failed.ticket.id}`).expect(200)).body;
     expect(failedRuns[0]).toMatchObject({ outcome: 'error' });
+  });
+
+  it('a step took too long: a person takes the chat at once (replies are not reviewed here); Retry tries again and gives the chat back to the AI when it works', async () => {
+    env.aiServiceUrl = fakeAi.url;
+    env.captainMonthlyTokenBudget = 0;
+    const slow = (body: any) => ({
+      payload: {
+        run_id: body.run_id,
+        outcome: 'error',
+        text: 'Handing over.',
+        confidence: 0,
+        intent: 'order_status',
+        sentiment: 'neutral',
+        sources: [],
+        guard: { input: 'ok', output: 'ok' },
+        error: 'Looking up the order took longer than 10 seconds.',
+        tools_used: [{ name: 'find_order', ok: false, output: "Tool 'find_order' timed out after 10.0s." }],
+        usage: { model: 'mock-chat', input_tokens: 40, output_tokens: 0, latency_ms: 10_000 },
+      },
+    });
+    fakeAi.setHandler(slow);
+    const res = await sendCustomerMessage(aiInboxId, 'e2e-src-slow', 'E2E Where is order #1001?');
+    if (res.duplicate) throw new Error('unexpected duplicate');
+    const ticketId = res.ticket.id;
+
+    const handed = (await api(app, alexToken).get(`/tickets/${ticketId}`).expect(200)).body;
+    expect(handed).toMatchObject({ assigned_to_ai: false });
+    expect(handed.assignee_member_id).toBeTruthy();
+    expect(handed.ticket_labels.map((l: any) => l.labels.title)).toContain('escalated');
+    expect(fakeProvider.calls.map((c) => c.body?.text)).toEqual(['Connecting you to our team now.']);
+    expect((await failureNotes(ticketId))[0].content).toBe(
+      'The AI could not reply, so a person has this chat now. Why: Looking up the order took longer than 10 seconds.',
+    );
+
+    // Retry, and it fails again: a new note; the chat stays with the same person; the customer gets nothing more
+    fakeProvider.calls.length = 0;
+    const again = (await api(app, alexToken).post(`/captain/retry/${ticketId}`, {}).expect(201)).body;
+    expect(again).toEqual({ outcome: 'error', message: 'The AI failed again, so the chat stays with the team. The new note says why.' });
+    expect(fakeProvider.calls).toHaveLength(0);
+    expect(await failureNotes(ticketId)).toHaveLength(2);
+    expect((await api(app, alexToken).get(`/tickets/${ticketId}`).expect(200)).body.assignee_member_id).toBe(handed.assignee_member_id);
+
+    // Retry, and it works: the answer goes out, and the chat belongs to the AI again (as before it failed)
+    fakeAi.requests.length = 0;
+    fakeAi.setHandler((body) => ({ payload: { ...slow(body).payload, outcome: 'replied', text: 'Your order #1001 is on the way!', error: null, tools_used: [] } }));
+    const worked = (await api(app, alexToken).post(`/captain/retry/${ticketId}`, {}).expect(201)).body;
+    expect(worked).toEqual({ outcome: 'replied', message: 'Retry worked. The AI is answering this chat again.' });
+    expect(fakeAi.requests[0].body.history.filter((h: any) => h.from === 'customer').at(-1).text).toBe('E2E Where is order #1001?'); // the AI answers the customer's last message
+    expect(fakeProvider.calls.map((c) => c.body?.text)).toEqual(['Your order #1001 is on the way!']);
+    const back = (await api(app, alexToken).get(`/tickets/${ticketId}`).expect(200)).body;
+    expect(back).toMatchObject({ assigned_to_ai: true, assignee_member_id: null });
+    expect(back.ticket_labels.map((l: any) => l.labels.title)).not.toContain('escalated');
+    const runs = (await api(app, alexToken).get(`/captain/runs?ticket_id=${ticketId}`).expect(200)).body;
+    expect(runs.map((r: any) => r.outcome)).toEqual(['replied', 'error', 'error']); // newest first: every try is in the log
+
+    // A chat with no customer message has nothing to retry
+    const empty = (await api(app, alexToken).post('/tickets', { inbox_id: aiInboxId, subject: 'E2E nothing to retry' }).expect(201)).body;
+    await api(app, alexToken).post(`/captain/retry/${empty.id}`, {}).expect(400);
+  });
+
+  it('puts the AI label and priority on the ticket: only a raise, no label twice, an activity line, nothing when the AI has no triage', async () => {
+    env.aiServiceUrl = fakeAi.url;
+    env.captainMonthlyTokenBudget = 0;
+    const answer = (triage: object | null) => (body: any) => ({
+      payload: {
+        run_id: body.run_id,
+        outcome: 'replied',
+        text: 'Maafi chahta hoon, hum is ko dekhte hain.',
+        confidence: 0.9,
+        intent: 'general_faq',
+        sentiment: 'negative',
+        sources: [],
+        tools_used: [],
+        guard: { input: 'ok', output: 'ok' },
+        usage: { model: 'mock-chat', input_tokens: 10, output_tokens: 10, latency_ms: 5 },
+        triage,
+      },
+    });
+    const view = async (id: string) => (await api(app, alexToken).get(`/tickets/${id}`).expect(200)).body;
+    const labelsOf = (ticket: any) => ticket.ticket_labels.map((l: any) => l.labels.title);
+
+    // 1. a damaged item in Roman Urdu: the label and priority "high"
+    fakeAi.setHandler(answer({ language: 'roman_ur', topic: 'damaged_item', label: 'damaged-item', priority: 'high', source: 'rules' }));
+    const first = await sendCustomerMessage(aiInboxId, 'e2e-src-triage', 'E2E item toota hua aya hai');
+    if (first.duplicate) throw new Error('unexpected duplicate');
+    let ticket = await view(first.ticket.id);
+    expect(ticket.priority).toBe('high');
+    expect(labelsOf(ticket)).toContain('damaged-item');
+    const messages = (await api(app, alexToken).get(`/tickets/${first.ticket.id}/messages`).expect(200)).body;
+    const lines = messages.filter((m: any) => m.kind === 'activity').map((m: any) => m.content);
+    expect(lines).toContain('E2E Captain Helper added the label "damaged-item" and raised the priority to high');
+
+    // 2. a person makes it urgent. The AI says high again, with the same label: nothing is lowered and the label is not added twice
+    await api(app, alexToken).patch(`/tickets/${first.ticket.id}`, { priority: 'urgent' }).expect(200);
+    await sendCustomerMessage(aiInboxId, 'e2e-src-triage', 'E2E dobara, item toota hua hai');
+    ticket = await view(first.ticket.id);
+    expect(ticket.priority).toBe('urgent');
+    expect(labelsOf(ticket).filter((t: string) => t === 'damaged-item')).toHaveLength(1);
+
+    // 3. "low" from the AI never changes a ticket, and an answer without triage works as before
+    fakeAi.setHandler(answer({ language: 'en', topic: null, label: null, priority: 'low', source: 'rules' }));
+    await sendCustomerMessage(aiInboxId, 'e2e-src-triage', 'E2E thank you');
+    fakeAi.setHandler(answer(null));
+    await sendCustomerMessage(aiInboxId, 'e2e-src-triage', 'E2E one more question');
+    ticket = await view(first.ticket.id);
+    expect(ticket.priority).toBe('urgent');
+  });
+
+  it('gives a priority to a chat the AI does not answer: low only on a new ticket, only raised after that, and high after 3 messages with no answer', async () => {
+    env.aiServiceUrl = fakeAi.url;
+    const view = async (id: string) => (await api(app, alexToken).get(`/tickets/${id}`).expect(200)).body;
+    const activities = async (id: string) =>
+      (await api(app, alexToken).get(`/tickets/${id}/messages`).expect(200)).body.filter((m: any) => m.kind === 'activity').map((m: any) => m.content);
+    fakeAi.setPriorityHandler((body) => ({
+      payload: { priority: /do baar/.test(body.text) ? 'urgent' : /hello/.test(body.text) ? 'low' : 'normal', topic: null, label: null, source: 'rules' },
+    }));
+
+    // 1. No AI on this inbox. A first message that is only a greeting makes the new ticket low
+    const hello = await sendCustomerMessage(noAiInboxId, 'e2e-src-prio', 'E2E hello');
+    if (hello.duplicate) throw new Error('unexpected duplicate');
+    expect(fakeAi.requests).toHaveLength(0); // the AI was not asked to answer
+    expect(fakeAi.priorityRequests.map((r) => r.body.text)).toEqual(['E2E hello']);
+    expect(fakeAi.priorityRequests[0].headers['x-service-token']).toBe(env.serviceToken);
+    expect((await view(hello.ticket.id)).priority).toBe('low');
+    expect(await activities(hello.ticket.id)).toContain('Synexa Desk set the priority to low');
+
+    // 2. A real question raises it again, money taken twice makes it urgent, and a later greeting lowers nothing
+    await sendCustomerMessage(noAiInboxId, 'e2e-src-prio', 'E2E where is my order');
+    expect((await view(hello.ticket.id)).priority).toBe('normal');
+    await sendCustomerMessage(noAiInboxId, 'e2e-src-prio', 'E2E paise do baar kat gaye');
+    await sendCustomerMessage(noAiInboxId, 'e2e-src-prio', 'E2E hello again');
+    expect((await view(hello.ticket.id)).priority).toBe('urgent');
+
+    // 3. Three messages and no answer from us: high, with a line that says why
+    const one = await sendCustomerMessage(noAiInboxId, 'e2e-src-wait', 'E2E question one');
+    if (one.duplicate) throw new Error('unexpected duplicate');
+    await sendCustomerMessage(noAiInboxId, 'e2e-src-wait', 'E2E question two');
+    expect((await view(one.ticket.id)).priority).toBe('normal');
+    await sendCustomerMessage(noAiInboxId, 'e2e-src-wait', 'E2E question three');
+    expect((await view(one.ticket.id)).priority).toBe('high');
+    expect(await activities(one.ticket.id)).toContain('Synexa Desk raised the priority to high: the customer wrote 3 times without an answer');
   });
 });

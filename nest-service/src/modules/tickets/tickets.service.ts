@@ -16,7 +16,7 @@ import { CreateTicketDto, SetTicketLabelsDto, TicketListQuery, UpdateTicketDto }
 
 // What the ticket list and the ticket page show next to the ticket itself
 export const TICKET_VIEW = {
-  contacts: { select: { id: true, name: true, email: true, phone: true } },
+  contacts: { select: { id: true, name: true, email: true, phone: true, custom_attributes: true } },
   inboxes: { select: { id: true, name: true, channel_type: true } },
   teams: { select: { id: true, name: true } },
   tenant_members: { select: { id: true, users: { select: { name: true, avatar_url: true } } } }, // the assignee
@@ -130,7 +130,10 @@ export class TicketsService {
 
       // A ticket is owned by a person OR by Captain, never both
       if (dto.assignee_member_id) data.assigned_to_ai = false;
-      else if (dto.assigned_to_ai) data.assignee_member_id = null;
+      else if (dto.assigned_to_ai) {
+        data.assignee_member_id = null;
+        data.custom_attributes = withoutMuted((data.custom_attributes as Prisma.JsonObject) ?? (before.custom_attributes as Prisma.JsonObject));
+      }
 
       let ticket = await tx.tickets.update({ where: { id }, data, include: TICKET_VIEW });
 
@@ -189,7 +192,7 @@ export class TicketsService {
 
       const saved = await tx.tickets.update({
         where: { id },
-        data: enabled ? { assigned_to_ai: true, assignee_member_id: null } : { assigned_to_ai: false },
+        data: enabled ? { assigned_to_ai: true, assignee_member_id: null, custom_attributes: withoutMuted(before.custom_attributes as Prisma.JsonObject) } : { assigned_to_ai: false },
         include: TICKET_VIEW,
       });
       await addActivity(tx, store.tenantId, id, `${store.name} turned the AI ${enabled ? 'on' : 'off'} for this chat`);
@@ -267,4 +270,10 @@ export class TicketsService {
       body: `Assigned ticket #${ticket.number} to you`,
     });
   }
+}
+
+/** v2: the AI was muted on this chat (junk messages); giving the chat back to the AI turns it on again */
+function withoutMuted(attrs: Prisma.JsonObject | null | undefined): Prisma.JsonObject {
+  const { ai_muted: _muted, ...rest } = (attrs ?? {}) as Prisma.JsonObject;
+  return rest;
 }

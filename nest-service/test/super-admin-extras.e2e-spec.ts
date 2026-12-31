@@ -68,7 +68,7 @@ describe('Super Admin extras', () => {
     const mail = app.get(MailService);
     const sent = (await api(app, alex).post(`/super-admin/users/${person.id}/test-email`).expect(200)).body;
     expect(sent.sent_to).toBe('e2e-sa-link@example.com');
-    expect(mail.recent[mail.recent.length - 1]).toMatchObject({ to: 'e2e-sa-link@example.com', subject: 'OmniDesk test email' });
+    expect(mail.recent[mail.recent.length - 1]).toMatchObject({ to: 'e2e-sa-link@example.com', subject: 'Synexa Desk test email' });
 
     await api(app, ali).post(`/super-admin/users/${person.id}/impersonation-link`).expect(403);
     const link = (await api(app, alex).post(`/super-admin/users/${person.id}/impersonation-link`).expect(200)).body;

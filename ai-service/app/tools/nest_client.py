@@ -45,6 +45,14 @@ class NestClient:
             body["ticket_id"] = ticket_id
         return self._request("POST", "/internal/ai/find-order", json=body)
 
+    def propose_action(self, store_id: str, ticket_id: str, action: str, order_number: str, reason: str, email: str = "", amount: Optional[float] = None) -> dict[str, Any]:
+        body: dict[str, Any] = {"store_id": store_id, "ticket_id": ticket_id, "action": action, "order_number": order_number, "reason": reason}
+        if email:
+            body["email"] = email
+        if amount is not None:
+            body["amount"] = amount
+        return self._request("POST", "/internal/ai/propose-action", json=body)
+
     def set_default_email(self, store_id: str, ticket_id: str, choice: str) -> dict[str, Any]:
         body = {"store_id": store_id, "ticket_id": ticket_id, "choice": choice}
         return self._request("POST", "/internal/ai/default-email", json=body)
@@ -60,6 +68,13 @@ class NestClient:
     def handoff(self, store_id: str, ticket_id: str, reason: str) -> dict[str, Any]:
         body = {"store_id": store_id, "ticket_id": ticket_id, "reason": reason}
         return self._request("POST", "/internal/ai/handoff", json=body)
+
+    def knowledge_search(self, store_id: str, assistant_id: str, query: str, embedding: Optional[list[float]] = None, kinds: Optional[list[str]] = None, top_k: int = 5) -> list[dict[str, Any]]:
+        """v2: hybrid knowledge / scenario search (meaning + words) in Nest"""
+        body: dict[str, Any] = {"store_id": store_id, "assistant_id": assistant_id, "query": query[:1000], "kinds": kinds or ["faq", "document"], "top_k": top_k}
+        if embedding:
+            body["embedding"] = embedding
+        return self._request("POST", "/internal/ai/knowledge/search", json=body).get("results") or []
 
     def run_store_tool(
         self,

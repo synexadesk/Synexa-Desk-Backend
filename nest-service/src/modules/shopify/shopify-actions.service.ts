@@ -102,7 +102,7 @@ export class ShopifyActionsService {
         refundMethod: refund ? { originalPaymentMethodsRefund: true } : null, // money back to the original payment method
         restock: dto.restock ?? true,
         notifyCustomer: dto.notify ?? false,
-        staffNote: `Cancelled by ${store.name} in OmniDesk`,
+        staffNote: `Cancelled by ${store.name} in Synexa Desk`,
       });
       throwUserErrors(data.orderCancel.orderCancelUserErrors);
     });
@@ -119,12 +119,27 @@ export class ShopifyActionsService {
     const connection = await this.connection(store.tenantId, ['write_orders']);
     const order = await this.liveOrder(connection, orderId);
     const shipping = dto.shipping_amount ?? 0;
-    const custom = dto.amount;
-    if (!dto.items?.length && !shipping && !custom) throw new BadRequestException('Pick what to refund: items, shipping or an amount');
-    if (custom && (dto.items?.length || shipping)) throw new BadRequestException('Use either items and shipping, or one custom amount');
+    const wholeOrder = dto.whole_order === true;
+    if (!dto.items?.length && !shipping && !dto.amount && !wholeOrder) throw new BadRequestException('Pick what to refund: items, shipping or an amount');
+    if ((dto.amount || wholeOrder) && (dto.items?.length || shipping)) throw new BadRequestException('Use either items and shipping, or one custom amount');
+    if (dto.amount && wholeOrder) throw new BadRequestException('Use either one custom amount or the whole order');
 
-    const items = (dto.items ?? []).map((i) => ({ lineItemId: gid('LineItem', i.line_item_id), quantity: i.quantity, restockType: dto.restock ? 'RETURN' : 'NO_RESTOCK' }));
     const shopifyId = gid('Order', order.id);
+    // Putting a refunded item back in stock: Shopify wants the warehouse location the item ships from (needs the read_locations scope).
+    // An item that has not shipped is "cancelled" (CANCEL), one that shipped comes back as a RETURN. Without the scope or the location the item is
+    // refunded without restock, and the agent is told.
+    const stock = dto.restock && dto.items?.length && connection.scopes?.includes('read_locations') ? await this.restockInfo(connection, shopifyId) : null;
+    let notRestocked = false;
+    const items = (dto.items ?? []).map((i) => {
+      const lineItemId = gid('LineItem', i.line_item_id);
+      if (!dto.restock) return { lineItemId, quantity: i.quantity, restockType: 'NO_RESTOCK' };
+      const locationId = stock?.locations.get(lineItemId);
+      if (!stock || !locationId) {
+        notRestocked = true;
+        return { lineItemId, quantity: i.quantity, restockType: 'NO_RESTOCK' };
+      }
+      return { lineItemId, quantity: i.quantity, restockType: (stock.unfulfilled.get(lineItemId) ?? 0) >= i.quantity ? 'CANCEL' : 'RETURN', locationId };
+    });
 
     const done = await this.once(store, order, async () => {
       // 1. How much can still go back, and to which payments
@@ -133,6 +148,7 @@ export class ShopifyActionsService {
       const currency: string = suggested.amountSet.shopMoney.currencyCode ?? order.currency;
       const most = Number(suggested.maximumRefundableSet.shopMoney.amount);
       if (most <= 0) throw new ConflictException('Nothing is left to refund on this order');
+      const custom = wholeOrder ? most : dto.amount; // the whole order = everything that is still refundable
 
       // 2. The money: the suggested payments, or (custom amount) the order's first successful payment
       let transactions: Record<string, unknown>[];
@@ -156,7 +172,8 @@ export class ShopifyActionsService {
       dto,
       message: `We have refunded ${text} for your order ${order.order_number}.${done.moneyMoved ? ' It can take a few days to show in your account.' : ''}`,
     });
-    return { ok: true, money_moved: done.moneyMoved, message: `Refunded ${text} on order ${order.order_number}.${done.moneyMoved ? '' : ' No money moved by itself (not paid online, for example cash on delivery): refund it by hand.'}` };
+    const shippedNote = notRestocked ? ' The items were not put back in stock (the warehouse location could not be read; try reconnecting Shopify): please update the stock in Shopify.' : '';
+    return { ok: true, money_moved: done.moneyMoved, message: `Refunded ${text} on order ${order.order_number}.${done.moneyMoved ? '' : ' No money moved by itself (not paid online, for example cash on delivery): refund it by hand.'}${shippedNote}` };
   }
 
   async editAddress(store: StoreContext, userId: string, orderId: string, dto: EditAddressDto): Promise<OrderActionResult> {
@@ -167,7 +184,9 @@ export class ShopifyActionsService {
 
     const countryCode = dto.country_code.toUpperCase();
     // Shopify wants the state / province as a code ("PB", "CA")
-    const address = clean({ firstName: dto.first_name, lastName: dto.last_name, address1: dto.address1, address2: dto.address2, city: dto.city, provinceCode: dto.province, zip: dto.zip, countryCode, phone: dto.phone });
+    // A customer writing a new address in the chat rarely adds their name: keep the names the order already has (Shopify refuses an address without them)
+    const oldAddress = order.raw.shipping_address;
+    const address = clean({ firstName: dto.first_name || oldAddress?.first_name, lastName: dto.last_name || oldAddress?.last_name, address1: dto.address1, address2: dto.address2, city: dto.city, provinceCode: dto.province, zip: dto.zip, countryCode, phone: dto.phone });
     await this.once(store, order, async () => {
       throwUserErrors((await shopifyGraphql(connection, Q.UPDATE_ORDER, { input: { id: gid('Order', order.id), shippingAddress: address } })).orderUpdate.userErrors);
     });
@@ -285,6 +304,31 @@ export class ShopifyActionsService {
     return ORDER_NOT_FOUND;
   }
 
+  /**
+   * The order an AI suggestion is about (server side only: the AI never gets Shopify's id).
+   * Same search and same number + email match as findOrder.
+   */
+  async findOrderForAction(tenantId: string, orderNumber: string, email: string) {
+    const connection = await this.connection(tenantId, ['read_orders', 'write_orders'], true);
+    const safe = (text: string) => text.replace(/["\\]/g, '').trim();
+    const digits = safe(orderNumber).replace(/^\D+/, '');
+    for (const query of [`name:${digits}`, `email:"${safe(email)}"`]) {
+      const nodes = (await shopifyGraphql(connection, Q.FIND_ORDERS_NO_VARIANT, { query })).orders.nodes as any[];
+      const order = nodes.find((o) => sameOrderNumber(orderNumber, o.name) && (sameEmail(o.email, email) || sameEmail(o.customer?.email, email)));
+      if (order) {
+        return {
+          id: String(order.legacyResourceId),
+          order_number: String(order.name),
+          currency: String(order.currencyCode),
+          total: Number(order.currentTotalPriceSet?.shopMoney?.amount ?? order.totalPriceSet?.shopMoney?.amount ?? 0),
+          cancelled: !!order.cancelledAt,
+          shipped: (order.fulfillments ?? []).length > 0,
+        };
+      }
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- macros: the same actions on the customer's last order
 
   /** Called when a macro is saved: only people who may change orders, and the settings must make sense */
@@ -361,6 +405,18 @@ export class ShopifyActionsService {
     }
   }
 
+  /** For restocking: line item id → units not shipped yet, and line item id → the location it ships from */
+  private async restockInfo(connection: ShopifyConnection, orderGid: string) {
+    const order = (await shopifyGraphql(connection, Q.RESTOCK_INFO, { id: orderGid })).order;
+    const unfulfilled = new Map<string, number>((order?.lineItems?.nodes ?? []).map((l: any) => [l.id, Number(l.unfulfilledQuantity ?? 0)]));
+    const locations = new Map<string, string>();
+    for (const fulfillmentOrder of order?.fulfillmentOrders?.nodes ?? []) {
+      const location = fulfillmentOrder.assignedLocation?.location?.id;
+      for (const line of fulfillmentOrder.lineItems?.nodes ?? []) if (location && !locations.has(line.lineItem.id)) locations.set(line.lineItem.id, location);
+    }
+    return { unfulfilled, locations };
+  }
+
   /** One order, read from Shopify just now. `orderId` is Shopify's order id (the digits). */
   async liveOrder(connection: ShopifyConnection, orderId: string): Promise<LiveOrder> {
     if (!/^\d{1,20}$/.test(orderId)) throw new NotFoundException('Order not found');
@@ -396,12 +452,12 @@ export class ShopifyActionsService {
     const secrets = decryptSecrets<{ access_token: string; refresh_token?: string }>(row.credentials_encrypted);
     const shop = settings.shop ?? '';
     const expiresSoon = !!settings.expires_at && new Date(settings.expires_at).getTime() < Date.now() + 5 * 60_000;
-    if (expiresSoon && secrets.refresh_token) return this.renewToken(tenantId, shop, settings, secrets.refresh_token);
-    return { shop, token: secrets.access_token };
+    if (expiresSoon && secrets.refresh_token) return this.renewToken(tenantId, shop, settings, secrets.refresh_token, allowed);
+    return { shop, token: secrets.access_token, scopes: allowed };
   }
 
   // Asks Shopify for a new access token (and a new refresh token) and saves both. One renewal at a time per store.
-  private renewToken(tenantId: string, shop: string, settings: Record<string, unknown>, refreshToken: string): Promise<ShopifyConnection> {
+  private renewToken(tenantId: string, shop: string, settings: Record<string, unknown>, refreshToken: string, scopes: string[]): Promise<ShopifyConnection> {
     const running = this.renewing.get(tenantId);
     if (running) return running;
 
@@ -425,7 +481,7 @@ export class ShopifyActionsService {
           },
         }),
       );
-      return { shop, token: fresh.access_token };
+      return { shop, token: fresh.access_token, scopes };
     })().finally(() => this.renewing.delete(tenantId));
 
     this.renewing.set(tenantId, job);
@@ -487,9 +543,35 @@ export class ShopifyActionsService {
     });
     if (note) this.realtime.messageCreated(store.tenantId, note);
 
-    // The customer is told in the same chat (a public reply from the agent who did it), unless the agent switched it off
-    if (note && tell && tell.dto.tell_in_chat !== false) {
-      await this.messages.send(store, ticketId, { kind: 'outgoing', content: tell.message }).catch((e) => this.log.warn(`Message to the customer: ${e}`));
-    }
+    // The customer is told in the same chat (a public reply from the agent who did it), unless the agent switched it off.
+    // It goes out in the background: the agent does not wait for the customer's message to be delivered.
+    if (note && tell && tell.dto.tell_in_chat !== false) this.tellCustomer(store, ticketId, tell.message);
+  }
+
+  /** After a failed delivery the message is tried again by itself, this long after each failure (3 more tries). Tests make it short. */
+  retryWaitsMs = [5_000, 20_000, 60_000];
+  private readonly firstTries = new Set<Promise<unknown>>(); // the messages that are being sent for the first time
+
+  /**
+   * Sends the message in the background. It shows "sending", then "sent" or "failed" in the ticket (live).
+   * When it fails it is sent again by itself up to 3 times; if it still fails it stays "failed" and an agent can press Retry.
+   */
+  private tellCustomer(store: StoreContext, ticketId: string, text: string) {
+    const firstTry = this.messages.send(store, ticketId, { kind: 'outgoing', content: text });
+    const tracked: Promise<unknown> = firstTry.catch(() => undefined).finally(() => this.firstTries.delete(tracked));
+    this.firstTries.add(tracked);
+    (async () => {
+      let sent = await firstTry;
+      for (const waitMs of this.retryWaitsMs) {
+        if (sent.delivery_status !== 'failed') return;
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        sent = await this.messages.retry(store, ticketId, sent.id);
+      }
+    })().catch((e) => this.log.warn(`Message to the customer: ${e instanceof Error ? e.message : e}`));
+  }
+
+  /** Waits until the messages that are being sent for the first time are out (a macro's own message must come after them; tests too). Retries are not waited for. */
+  async settled() {
+    await Promise.all([...this.firstTries]);
   }
 }

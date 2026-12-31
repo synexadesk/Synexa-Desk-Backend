@@ -1,9 +1,14 @@
 import json
 import re
+from typing import Optional
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.graph.language import EN, detect_language
+from app.graph.nodes.classify import _detect_intent, _detect_sentiment
+from app.graph.ticket_triage import triage_by_rules, triage_with_llm, wants_llm
+from app.guardrails.pii import mask_sensitive_data
 from app.llm.router import get_chat_model
 
 router = APIRouter()
@@ -52,3 +57,32 @@ def triage_email(payload: TriageRequest):
     except Exception:  # the AI is down: treat it as a normal support mail
         return TriageResponse(category="support", confidence=0.0)
     return _parse(str(answer.content))
+
+
+# ---------- How urgent one customer message is (the ticket's priority) ----------
+
+class PriorityRequest(BaseModel):
+    text: str = ""
+
+
+class PriorityResponse(BaseModel):
+    priority: str
+    topic: Optional[str] = None
+    label: Optional[str] = None
+    source: str = "rules"
+
+
+@router.post("/priority", response_model=PriorityResponse)
+def message_priority(payload: PriorityRequest):
+    """For a chat the AI does not answer (the AI is off, or a person has the chat): the same sorting as the reply's
+    triage step. Word rules first; the LLM only for a Roman Urdu / Urdu message the rules could not place."""
+    text = mask_sensitive_data(payload.text[:3000])
+    low = text.lower()
+    rules = triage_by_rules(text, _detect_intent(low), _detect_sentiment(low), detect_language(text) or EN)
+    result = rules
+    if wants_llm(rules, text):
+        try:
+            result = triage_with_llm(get_chat_model(), text, rules)
+        except Exception:  # no model available: the rules' answer stands
+            result = rules
+    return PriorityResponse(priority=result["priority"], topic=result["topic"], label=result["label"], source=result["source"])

@@ -1,4 +1,5 @@
-import { IsBoolean, IsEmail, IsOptional, IsString, Length } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsOptional, IsString, Length, MaxLength, ValidateNested } from 'class-validator';
 import { IsId } from '../../common/is-id';
 
 // ?token=<the inbox's widget token>
@@ -42,4 +43,22 @@ export class WidgetMessageDto extends WidgetTokenQuery {
 
   @IsOptional() @IsBoolean()
   new_chat?: boolean; // "New chat": start another ticket
+}
+
+// POST /widget/ask — one question to the inbox's assistant, with nothing saved (no contact, ticket or message)
+export class WidgetAskTurnDto {
+  @IsIn(['customer', 'assistant'])
+  from: 'customer' | 'assistant';
+
+  @IsString() @MaxLength(1000)
+  text: string;
+}
+
+export class WidgetAskDto extends WidgetTokenQuery {
+  @IsString() @Length(1, 500)
+  message: string;
+
+  // What was said before in this page's chat. The page keeps it; the server keeps nothing.
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => WidgetAskTurnDto)
+  history?: WidgetAskTurnDto[];
 }

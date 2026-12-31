@@ -65,7 +65,7 @@ describe('Channel extras', () => {
     await api(app, alex).post(`/tickets/${result.ticket_id}/messages`, { kind: 'outgoing', content: 'Thanks, we are on it' }).expect(201);
     const hook = fake.calls.filter((c) => c.path === '/my-app/hook').pop()!;
     expect(hook.body).toEqual({ event: 'message.created', inbox_key: apiInbox.key, to: 'app-user-1', text: 'Thanks, we are on it' });
-    expect(hook.headers['x-omnidesk-signature']).toBe(`sha256=${hmac('sha256', apiInbox.apiKey, JSON.stringify(hook.body), 'hex')}`);
+    expect(hook.headers['x-synexadesk-signature']).toBe(`sha256=${hmac('sha256', apiInbox.apiKey, JSON.stringify(hook.body), 'hex')}`);
   });
 
   it('greeting for a new conversation, the away message outside business hours — neither counts as a reply', async () => {

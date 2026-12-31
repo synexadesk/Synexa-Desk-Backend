@@ -40,7 +40,7 @@ What the JSON gives: `order_number`, `placed_at`, `cancelled_at`, `payment_statu
 - **Number and email must match the same order.** The email is checked against the order email or the customer's email. Without a ticket (Playground without a test customer) the email is required.
 - **Order number format is free.** `#1003`, `1003`, `EU-1003` all work (prefix can be anything); `1003` never matches `#11003`.
 - **Search window.** It searches by number first, then the newest 20 orders of that email. An older order that has a prefix we do not know may be missed.
-- **Read only.** It changes nothing in Shopify. OmniDesk keeps no copy of orders, so the order panel next to a ticket is also read live from Shopify.
+- **Read only.** It changes nothing in Shopify. Synexa Desk keeps no copy of orders, so the order panel next to a ticket is also read live from Shopify.
 - **No order id yet.** The JSON has no Shopify order id, so cancel/refund tools cannot use it until `order_id` is added.
 - **No address detail.** `ship_to` has no street, name, phone or email (kept away from the AI on purpose).
 - **Tracking and delivery depend on the store's data** (see the table).

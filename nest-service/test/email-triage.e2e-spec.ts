@@ -79,9 +79,10 @@ describe('Email triage', () => {
 
   it('mode off does not even ask the AI', async () => {
     verdict = { category: 'spam', confidence: 0.99 };
-    const before = asked.length;
+    const triageCalls = () => asked.filter((a) => a.url === '/v1/triage').length; // the priority call (/v1/priority) is another feature
+    const before = triageCalls();
     const ticket = await mail(await newInbox('off'), 'spam but triage is off');
     expect(titles(ticket)).not.toContain('spam');
-    expect(asked.length).toBe(before);
+    expect(triageCalls()).toBe(before);
   });
 });

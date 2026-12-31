@@ -3,6 +3,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from app.parsers.docx import parse_docx
 from app.parsers.html import parse_html
 from app.parsers.pdf import UNREADABLE_ERROR, parse_pdf
+from app.v2.pdf_llm import extract_pdf_text_llm
 
 router = APIRouter()
 
@@ -12,7 +13,7 @@ def extract_file_text(filename: str, content: bytes) -> str:
     if not content:
         raise ValueError(UNREADABLE_ERROR)
     if lower.endswith(".pdf"):
-        return parse_pdf(content)
+        return extract_pdf_text_llm(content, filename) or parse_pdf(content)
     if lower.endswith(".docx"):
         return parse_docx(content)
     if lower.endswith((".html", ".htm")):
@@ -24,7 +25,7 @@ def extract_file_text(filename: str, content: bytes) -> str:
         return text
     # Fallback for PDF bytes uploaded without .pdf filename
     if content.lstrip().startswith(b"%PDF"):
-        return parse_pdf(content)
+        return extract_pdf_text_llm(content, filename) or parse_pdf(content)
     raise ValueError(UNREADABLE_ERROR)
 
 

@@ -15,7 +15,7 @@ def collect_order_details_node(state: ReplyState) -> dict:
         "order_details_missing": missing,
     }
     if missing:
-        update["draft_answer"] = order_request_text(details, email_state, contact.get("emails") or [])
+        update["draft_answer"] = order_request_text(details, email_state, contact.get("emails") or [], state.get("language") or "en")
         update["output_guard_passed"] = True  # our own fixed text, nothing to check
         update["confidence"] = 0.9
     return update

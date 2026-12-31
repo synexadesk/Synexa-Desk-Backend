@@ -39,8 +39,9 @@ export class RefundOrderDto {
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => RefundItemDto) items?: RefundItemDto[];
   @IsOptional() @IsNumber() @Min(0) shipping_amount?: number; // 0 = do not refund shipping
   @IsOptional() @IsNumber() @Min(0.01) amount?: number; // a custom amount (instead of items)
+  @IsOptional() @IsBoolean() whole_order?: boolean; // everything that is still refundable on the order (instead of items or an amount)
   @IsOptional() @IsString() @Length(0, 300) reason?: string;
-  @IsOptional() @IsBoolean() restock?: boolean; // items back in stock (only for items)
+  @IsOptional() @IsBoolean() restock?: boolean; // items back in stock (needs the read_locations permission; if it is missing the refund still goes through and the agent is told)
   @IsOptional() @IsBoolean() notify?: boolean;
 }
 

@@ -4,6 +4,8 @@ import { Tx } from '../../database/database.service';
 
 export const CUSTOMER_BURST_WINDOW_MINUTES = 5;
 export const CUSTOMER_BURST_MAX_MESSAGES = 10;
+// v2: the safety line instead of the burst rule: at most 30 AI runs an hour for one customer (then the AI is muted on the chat)
+export const CUSTOMER_RUNS_PER_HOUR = 30;
 
 export interface GateResult {
   allowed: boolean;
@@ -87,12 +89,15 @@ export async function evaluateCaptainGate(
     assistant: captain_assistants | null;
     labels: string[];
     monthlyBudget: number;
+    pipeline?: string; // v2 uses the runs-per-hour safety line instead of the burst rule
   },
 ): Promise<GateResult> {
   const { tenant, inbox, ticket, contact, assistant, labels, monthlyBudget } = params;
 
   if (!tenant.features.includes('captain')) return { allowed: false, reason: 'captain_feature_disabled' };
   if (!inbox.assistant_id || !assistant) return { allowed: false, reason: 'no_assistant' };
+  // v2: three suspicious messages turned the AI off for this chat; only an admin turns it on again (also not by Retry)
+  if (((ticket.custom_attributes ?? {}) as Record<string, unknown>).ai_blocked) return { allowed: false, reason: 'ai_blocked' };
   if (!ticket.assigned_to_ai || ticket.assignee_member_id) return { allowed: false, reason: 'ticket_with_agent' };
   if (contact?.blocked) return { allowed: false, reason: 'contact_blocked' };
   if (!audienceMatches(assistant, contact, ticket, inbox, labels)) return { allowed: false, reason: 'audience_mismatch' };
@@ -103,7 +108,11 @@ export async function evaluateCaptainGate(
     if (usedTokens >= monthlyBudget) return { allowed: false, reason: 'budget_exceeded' };
   }
 
-  if (contact) {
+  if (contact && params.pipeline === 'v2') {
+    const hourAgo = new Date(Date.now() - 60 * 60_000);
+    const runs = await tx.captain_runs.count({ where: { created_at: { gte: hourAgo }, tickets: { contact_id: contact.id } } });
+    if (runs >= CUSTOMER_RUNS_PER_HOUR) return { allowed: false, reason: 'customer_rate_limit' };
+  } else if (contact) {
     const windowStart = new Date(Date.now() - CUSTOMER_BURST_WINDOW_MINUTES * 60_000);
     const recentCount = await tx.messages.count({
       where: {

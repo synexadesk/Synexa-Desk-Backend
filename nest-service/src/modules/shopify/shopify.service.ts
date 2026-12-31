@@ -121,8 +121,8 @@ export class ShopifyService {
 
       case 'app/uninstalled':
         return this.db.forTenant(ref.tenantId, async (tx) => {
-          await tx.inboxes.update({ where: { id: ref.inboxId }, data: { connection_status: 'disconnected', last_error: 'The Shopify app was uninstalled' } });
-          await tx.integrations.updateMany({ where: { app_id: 'shopify' }, data: { credentials_encrypted: null } });
+          const inbox = await tx.inboxes.update({ where: { id: ref.inboxId }, data: { connection_status: 'disconnected', last_error: 'The Shopify app was uninstalled' }, select: { channel_key: true } });
+          await tx.integrations.updateMany({ where: shopConnection(inbox.channel_key), data: { credentials_encrypted: null } });
         });
 
       // Privacy webhooks every Shopify app must handle
@@ -132,10 +132,16 @@ export class ShopifyService {
         return this.privacy.exportCustomer(ref.tenantId, body.customer ?? {}, body.shop_domain ?? '');
       case 'shop/redact':
         await this.privacy.eraseShop(ref.tenantId, ref.inboxId);
-        return this.db.forTenant(ref.tenantId, (tx) => tx.integrations.deleteMany({ where: { app_id: 'shopify' } }));
+        return this.db.forTenant(ref.tenantId, async (tx) => {
+          const inbox = await tx.inboxes.findUnique({ where: { id: ref.inboxId }, select: { channel_key: true } });
+          await tx.integrations.deleteMany({ where: shopConnection(inbox?.channel_key) });
+        });
 
       default:
         this.log.warn(`Shopify topic not handled: ${topic}`);
     }
   }
 }
+
+/** The Shopify connection of THIS shop only (a webhook of one shop must never remove the connection of another one) */
+const shopConnection = (shop: string | null | undefined) => ({ app_id: 'shopify', settings: { path: ['shop'], equals: shop ?? '' } });

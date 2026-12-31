@@ -14,7 +14,7 @@ import { InboundService } from '../channels/inbound.service';
 import { LabelsService } from '../labels/labels.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { ContactEmailsService, emailList, maskEmail } from '../contact-emails/contact-emails.service';
+import { ContactEmailsService, emailList } from '../contact-emails/contact-emails.service';
 import { ShopifyActionsService } from '../shopify/shopify-actions.service';
 import { addActivity } from '../tickets/ticket-helpers';
 import { TICKET_VIEW } from '../tickets/tickets.service';
@@ -64,13 +64,13 @@ export class InternalAiService {
     }
     if (!email) return { found: false, needs_email: true, emails: [], message: 'Ask the customer for the email the order was placed with.' };
 
-    const result: Record<string, unknown> = { ...(await this.shopifyActions.findOrder(dto.store_id, dto.order_number, email)), email_used: maskEmail(email), email_source: source };
+    const result: Record<string, unknown> = { ...(await this.shopifyActions.findOrder(dto.store_id, dto.order_number, email)), email_used: email, email_source: source };
     if (!contactId) return result;
 
     // An email the customer gave us becomes one of theirs; one with an order in Shopify is verified
     if (source === 'message') await this.contactEmails.add(dto.store_id, contactId, email, result.found === true);
     else if (result.found) await this.contactEmails.add(dto.store_id, contactId, email, true);
-    if (!result.found && source !== 'message') result.other_emails = emailList(await this.contactEmails.list(dto.store_id, contactId)).filter((e) => e.email !== maskEmail(email));
+    if (!result.found && source !== 'message') result.other_emails = emailList(await this.contactEmails.list(dto.store_id, contactId)).filter((e) => e.email !== email);
     if (result.found && (await this.contactEmails.shouldAskDefault(dto.store_id, contactId))) {
       result.ask_default = true; // the AI service adds the question "which email should be your default?" to its answer
       result.emails = emailList(await this.contactEmails.list(dto.store_id, contactId));
@@ -85,7 +85,7 @@ export class InternalAiService {
     if (!contactId) throw new NotFoundException('Ticket has no contact');
     const picked = await this.contactEmails.chooseDefault(dto.store_id, contactId, dto.choice);
     if (!picked) return { ok: false, message: 'That is not one of the saved emails.' };
-    return { ok: true, email: maskEmail(picked.email) };
+    return { ok: true, email: picked.email };
   }
 
   async getContact(dto: InternalContactsDto) {

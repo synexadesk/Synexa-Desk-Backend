@@ -97,7 +97,7 @@ export class SlaClockService {
         recipientMemberIds: recipients,
         type: 'sla_missed',
         ticket: { id: event.tickets.id, number: event.tickets.number },
-        actor: { name: 'OmniDesk' },
+        actor: { name: 'Synexa Desk' },
         body: `${LATE_TEXT[event.target as Target]} on ticket #${event.tickets.number}`,
       });
     }

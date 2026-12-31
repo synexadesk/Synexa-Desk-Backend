@@ -27,4 +27,6 @@ Object.assign(process.env, {
   SHOPIFY_API_KEY: 'e2e-shopify-key',
   SHOPIFY_API_SECRET: 'e2e-shopify-secret',
   SERVICE_TOKEN: 'e2e-service-token',
+  CAPTAIN_PIPELINE: 'v1', // the old AI flow, whatever the local .env says (the v2 flow has its own tests in the AI service)
+  INVITE_VIA_STORE_SMTP: 'false', // the dev database has a real store inbox: tests must never send a real email through it
 });

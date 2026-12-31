@@ -85,7 +85,7 @@ export class EmailSignInService {
 
     const tokens = await this.callTokenUrl(ref.provider, { grant_type: 'authorization_code', code, redirect_uri: emailSignInCallbackUrl() });
     if (!tokens.refresh_token) {
-      throw new BadRequestException(`${provider.name} did not give lasting access. Remove OmniDesk from your account's connected apps and sign in again.`);
+      throw new BadRequestException(`${provider.name} did not give lasting access. Remove Synexa Desk from your account's connected apps and sign in again.`);
     }
     const email = emailFromIdToken(tokens.id_token);
     if (!email) throw new BadRequestException(`${provider.name} did not say which email address this is`);

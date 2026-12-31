@@ -173,11 +173,11 @@ export class WebhooksController {
   /**
    * POST /webhooks/email  { "raw": "<the full email>", "to": "<the address it was sent to>" }
    * Your email service (e.g. a Cloudflare Email Worker or SendGrid Inbound Parse) posts forwarded emails here,
-   * with the header  x-omnidesk-secret: <EMAIL_INBOUND_SECRET>.
+   * with the header  x-synexadesk-secret: <EMAIL_INBOUND_SECRET>.
    */
   @Post('email')
   @HttpCode(200)
-  async email(@Body() body: { raw?: string; to?: string }, @Headers('x-omnidesk-secret') secret?: string) {
+  async email(@Body() body: { raw?: string; to?: string }, @Headers('x-synexadesk-secret') secret?: string) {
     if (!env.emailInboundSecret || !sameSignature(secret, env.emailInboundSecret)) throw new UnauthorizedException('Wrong secret');
     if (typeof body?.raw !== 'string' || !body.raw.trim()) throw new BadRequestException('Send {"raw": "<the full email>"}');
     return { result: await this.webhooks.receiveEmail(body.raw, undefined, body.to) };

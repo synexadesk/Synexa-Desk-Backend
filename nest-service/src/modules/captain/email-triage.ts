@@ -43,6 +43,7 @@ export class EmailTriage {
     const percent = Math.round(verdict.confidence * 100);
     const updated = await this.db.forTenant(tenantId, async (tx) => {
       await addTicketLabel(tx, tenantId, ticketId, label);
+      await tx.tickets.updateMany({ where: { id: ticketId, priority: 'normal' }, data: { priority: 'low' } }); // nobody is waiting for an answer
       await addActivity(tx, tenantId, ticketId, `AI triage: this email looks like "${label}" (${percent}% sure). Captain did not answer it.`);
       if (mail.mode === 'close') {
         await tx.tickets.update({ where: { id: ticketId }, data: { status: 'closed', assigned_to_ai: false, ...statusDates('closed') } });

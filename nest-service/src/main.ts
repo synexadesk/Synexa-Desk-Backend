@@ -13,7 +13,7 @@ async function start() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   setUpApp(app);
   await app.listen(env.port);
-  console.log(`OmniDesk API is running on http://localhost:${env.port}`);
+  console.log(`Synexa Desk API is running on http://localhost:${env.port}`);
   console.log(`Widget demo: http://localhost:${env.port}/widget-demo.html`);
 }
 

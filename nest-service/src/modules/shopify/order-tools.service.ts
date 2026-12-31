@@ -106,7 +106,7 @@ export class OrderToolsService {
     }
     await this.actions.once(store, order, async () => {
       for (const f of canHold) {
-        const hold = { reason: dto.reason, reasonNotes: dto.notes?.trim() || `On hold by ${store.name} in OmniDesk`, handle: OUR_HOLD, notifyMerchant: false };
+        const hold = { reason: dto.reason, reasonNotes: dto.notes?.trim() || `On hold by ${store.name} in Synexa Desk`, handle: OUR_HOLD, notifyMerchant: false };
         throwUserErrors((await shopifyGraphql(connection, Q.HOLD_FULFILLMENT, { id: f.id, hold })).fulfillmentOrderHold.userErrors);
       }
     });
@@ -160,11 +160,11 @@ export class OrderToolsService {
     const change = clean({ email, phone });
 
     // The customer's profile too, when the app may (write_customers). It goes first: Shopify refuses an email another customer has.
+    // The same connection is used (its permissions came with it), so the database is asked only once.
     let profileChanged = false;
-    if (customerId && (await this.mayUse(store.tenantId, ['write_customers']))) {
-      const connectionForCustomers = await this.actions.connection(store.tenantId, ['write_customers']);
+    if (customerId && connection.scopes?.includes('write_customers')) {
       await this.actions.once(store, order, async () =>
-        throwUserErrors((await shopifyGraphql(connectionForCustomers, Q.UPDATE_CUSTOMER, { input: { id: gid('Customer', customerId), ...change } })).customerUpdate.userErrors),
+        throwUserErrors((await shopifyGraphql(connection, Q.UPDATE_CUSTOMER, { input: { id: gid('Customer', customerId), ...change } })).customerUpdate.userErrors),
       );
       profileChanged = true;
     }
@@ -191,16 +191,6 @@ export class OrderToolsService {
     if (phone) await this.db.forTenant(store.tenantId, (tx) => tx.contacts.update({ where: { id: contactId }, data: { phone } }));
   }
 
-  /** Is this scope allowed on the shop's connection? (no error: a yes or a no) */
-  private async mayUse(tenantId: string, scopes: string[]) {
-    try {
-      await this.actions.connection(tenantId, scopes);
-      return true;
-    } catch (e) {
-      if (e instanceof BadRequestException && /Reconnect Shopify/.test(e.message)) return false;
-      throw e;
-    }
-  }
 
   // ---------------------------------------------------------------- edit the items
 
@@ -275,7 +265,7 @@ export class OrderToolsService {
       if (dto.preview) return preview; // only looking: the edit is never committed (Shopify drops it)
       if (!preview.items.length) throw new BadRequestException('An order needs at least one item: cancel it instead');
 
-      const commit = (await shopifyGraphql(connection, Q.EDIT_COMMIT, { id: calculated.id, notify: dto.notify ?? false, staffNote: `Edited by ${store.name} in OmniDesk` })).orderEditCommit;
+      const commit = (await shopifyGraphql(connection, Q.EDIT_COMMIT, { id: calculated.id, notify: dto.notify ?? false, staffNote: `Edited by ${store.name} in Synexa Desk` })).orderEditCommit;
       throwUserErrors(commit.userErrors);
       return preview;
     });
@@ -378,7 +368,7 @@ export class OrderToolsService {
     const value = dto.percent !== undefined ? { percentage: dto.percent / 100 } : { discountAmount: { amount: dto.amount!.toFixed(2), appliesOnEachItem: false } };
     await this.actions.once(store, order, async () => {
       const discount = {
-        title: `${code} (OmniDesk, ${store.name})`,
+        title: `${code} (Synexa Desk, ${store.name})`,
         code,
         startsAt: new Date().toISOString(),
         endsAt: ends.toISOString(),

@@ -8,6 +8,7 @@ from langchain_core.runnables import RunnableConfig
 from app.graph.state import MAX_TOOL_CALLS, ReplyState
 from app.llm.router import get_chat_model
 from app.prompts.captain import DEFAULT_EMAIL_QUESTION, build_system_prompt
+from app.prompts.fixed_texts import localized
 from app.tools import build_tools_for_state
 
 
@@ -28,7 +29,7 @@ def _default_email_question(state: ReplyState) -> str:
         except ValueError:
             continue
         if result.get("ask_default") and result.get("emails"):
-            return DEFAULT_EMAIL_QUESTION.format(emails=numbered(result["emails"]))
+            return localized(state.get("language") or "en", "default_email_question", DEFAULT_EMAIL_QUESTION).format(emails=numbered(result["emails"]))
     return ""
 
 
@@ -52,6 +53,7 @@ def agent_node(state: ReplyState, config: RunnableConfig) -> dict:
         scenario_instruction=state.get("scenario_instruction", ""),
         retrieved_docs=state.get("retrieved_docs") or [],
         order_details={"order_number": state.get("order_number", ""), "email": state.get("customer_email", "")},
+        language=state.get("language") or "en",
     )
     prompt_messages = [SystemMessage(content=system_prompt), *(state.get("messages") or [])]
     ai_msg = chat_model.invoke(prompt_messages)

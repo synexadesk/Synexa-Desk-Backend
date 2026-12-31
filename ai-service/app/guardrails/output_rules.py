@@ -28,27 +28,54 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 _PROHIBITION_PREFIX_RE = re.compile(r"^(?:never|do\s+not|don't|avoid|must\s+not|no)\s+", re.IGNORECASE)
 _NEGATION_WINDOW_RE = re.compile(r"\b(?:not|never|cannot|can't|unable|no|won't|will not|don't|do not)\b", re.IGNORECASE)
-_STOPWORDS = frozenset({"a", "an", "the", "to", "for", "of", "on", "in", "or", "and", "any", "promise", "offer", "give", "mention", "share"})
+# Words that only say HOW or WHEN (not WHAT is forbidden): "Never promise refunds BEFORE the order is verified" forbids "refunds"
+_CONDITION_RE = re.compile(r"\b(?:before|after|unless|until|if|when|while|without|because|since|except|than)\b.*$", re.IGNORECASE)
+_SPLIT_RE = re.compile(r"\s*(?:,|;|/|\bor\b|\band\b)\s*", re.IGNORECASE)
+_STOPWORDS = frozenset({
+    # small words
+    "a", "an", "the", "to", "for", "of", "on", "in", "or", "and", "any", "all", "about", "with", "from", "that", "this", "their", "your", "our",
+    "other", "more", "than", "into", "ever", "also", "only", "even", "like", "such",
+    # verbs that say what NOT to do (the rest of the rule says what the topic is)
+    "promise", "offer", "give", "mention", "share", "discuss", "talk", "say", "tell", "reveal", "disclose", "provide", "recommend", "suggest",
+    "use", "send", "ask", "request", "collect", "include", "make", "claim", "guarantee", "comment", "speak", "answer", "write", "post", "show",
+})
+_MAX_WORDS_PER_PHRASE = 3  # a long part of a rule is described by its first words
+_PHRASE_GAP_WORDS = 1      # the words of a phrase may have at most one other word between them ("card or account" is too far apart)
 
 
 def _contains_secret(answer: str) -> bool:
     return any(pattern.search(answer) for pattern in _SECRET_PATTERNS)
 
 
-def _extract_forbidden_keywords(rule: str) -> list[str]:
+def _forbidden_phrases(rule: str) -> list[list[str]]:
+    """
+    What a rule forbids, as phrases. "No passwords, API keys or card numbers." -> [passwords], [api, keys], [card, numbers].
+    A phrase needs ALL its words (close together) to count, so a reply that only says "numbers" or "card" is not a violation of "card numbers".
+    """
     cleaned = _PROHIBITION_PREFIX_RE.sub("", rule.strip().lower())
-    words = re.findall(r"[a-z0-9]+", cleaned)
-    return [word for word in words if len(word) > 2 and word not in _STOPWORDS]
+    cleaned = _CONDITION_RE.sub("", cleaned)
+    phrases: list[list[str]] = []
+    for part in _SPLIT_RE.split(cleaned):
+        words = [word for word in re.findall(r"[a-z0-9]+", part) if len(word) > 2 and word not in _STOPWORDS]
+        if words:
+            phrases.append(words[:_MAX_WORDS_PER_PHRASE])
+    return phrases
+
+
+def _word_pattern(word: str) -> str:
+    stem = word[:-1] if len(word) > 3 and word.endswith("s") else word  # plural or singular
+    return rf"{re.escape(stem)}s?"
+
+
+def _find_phrase(lower_answer: str, phrase: list[str]) -> re.Match[str] | None:
+    between = rf"(?:\W+\w+){{0,{_PHRASE_GAP_WORDS}}}\W+"
+    return re.search(rf"\b{between.join(_word_pattern(word) for word in phrase)}\b", lower_answer)
 
 
 def _violates_guardrail(answer: str, rule: str) -> bool:
-    keywords = _extract_forbidden_keywords(rule)
-    if not keywords:
-        return False
-
     lower_answer = answer.lower()
-    for keyword in keywords:
-        match = re.search(rf"\b{re.escape(keyword)}s?\b", lower_answer)
+    for phrase in _forbidden_phrases(rule):
+        match = _find_phrase(lower_answer, phrase)
         if not match:
             continue
         # Check only within the same clause so "Don't worry, we will refund you" is still caught.

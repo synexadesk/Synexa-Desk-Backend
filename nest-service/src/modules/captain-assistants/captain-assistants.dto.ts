@@ -17,6 +17,8 @@ import { IsId } from '../../common/is-id';
 
 export const RULE_KINDS = ['guardrail', 'guideline'] as const;
 export const INACTIVITY_MODES = ['disabled', 'always', 'review'] as const;
+export const ORDER_STATUS_MODES = ['review', 'auto'] as const;
+export const ORDER_ACTION_MODES = ['off', 'approval'] as const;
 export const AUDIENCE_MODES = ['everyone', 'specific'] as const;
 export const AUDIENCE_MATCHES = ['all', 'any'] as const;
 export const SCHEDULES = ['always', 'business_hours', 'outside_business_hours'] as const;
@@ -80,6 +82,20 @@ export class CreateAssistantDto {
   @IsOptional()
   @IsBoolean()
   review_enabled?: boolean;
+
+  /** "Where is my order?" answers: 'auto' sends at once, 'review' makes a draft first */
+  @IsOptional()
+  @IsIn(ORDER_STATUS_MODES)
+  order_status_mode?: (typeof ORDER_STATUS_MODES)[number];
+
+  /** Can the AI suggest cancelling / refunding an order? 'approval' = it suggests, a person approves with one click */
+  @IsOptional()
+  @IsIn(ORDER_ACTION_MODES)
+  cancel_order_mode?: (typeof ORDER_ACTION_MODES)[number];
+
+  @IsOptional()
+  @IsIn(ORDER_ACTION_MODES)
+  refund_order_mode?: (typeof ORDER_ACTION_MODES)[number];
 
   @IsOptional()
   @IsId()

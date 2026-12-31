@@ -1,22 +1,10 @@
 import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  IsArray,
-  IsBoolean,
-  IsIn,
-  IsInt,
-  IsNumber,
-  IsObject,
-  IsOptional,
-  IsString,
-  Length,
-  MaxLength,
-  Min,
-  ValidateNested,
-} from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Length, MaxLength, Min, ValidateNested } from 'class-validator';
 import { IsId } from '../../common/is-id';
+import { TICKET_PRIORITIES } from '../../common/values';
 
-export const CAPTAIN_OUTCOMES = ['replied', 'drafted', 'handed_off', 'resolved', 'error'] as const;
+// muted (v2): three junk strikes in 24 hours: the AI stops on this chat, nobody is assigned or notified
+export const CAPTAIN_OUTCOMES = ['replied', 'drafted', 'handed_off', 'resolved', 'error', 'muted'] as const;
 export type CaptainOutcome = (typeof CAPTAIN_OUTCOMES)[number];
 
 export const SUMMARY_RANGES = ['this_week', 'last_week', 'last_7_days', 'this_month', 'last_month'] as const;
@@ -140,6 +128,31 @@ export class AiUsageDto {
   latency_ms!: number;
 }
 
+// The labels the AI may put on a ticket by itself (one per topic). Keep in step with ai-service/app/graph/ticket_triage.py
+export const TRIAGE_LABELS = ['damaged-item', 'cancellation', 'refund-return', 'payment', 'order-status', 'wholesale', 'complaint'] as const;
+
+// What the AI thinks the message is about: the label and the priority it asks for (a priority only ever goes UP)
+export class AiTriageDto {
+  @IsOptional()
+  @IsIn(TRIAGE_LABELS)
+  label?: (typeof TRIAGE_LABELS)[number] | null;
+
+  @IsIn(TICKET_PRIORITIES)
+  priority!: (typeof TICKET_PRIORITIES)[number];
+
+  @IsOptional()
+  @IsString()
+  language?: string;
+
+  @IsOptional()
+  @IsString()
+  topic?: string | null;
+
+  @IsOptional()
+  @IsString()
+  source?: string;
+}
+
 export class AiReplyResponseDto {
   @IsString()
   run_id!: string;
@@ -178,6 +191,39 @@ export class AiReplyResponseDto {
   usage!: AiUsageDto;
 
   @IsOptional()
+  @ValidateNested()
+  @Type(() => AiTriageDto)
+  triage?: AiTriageDto | null;
+
+  @IsOptional()
   @IsString()
   error?: string | null;
+
+  // v2
+  @IsOptional()
+  @IsString()
+  pipeline?: string | null;
+
+  @IsOptional()
+  @IsString()
+  reason?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  actions?: AiActionDto[];
+
+  @IsOptional()
+  @IsObject()
+  trace?: Record<string, unknown>;
+}
+
+/** v2: one side effect the AI service asks for (Nest checks every one before it writes it) */
+export interface AiActionDto {
+  type: 'strike' | 'flag' | 'ticket_facts' | 'label' | 'note' | 'activity' | string;
+  reason?: string;
+  name?: string;
+  value?: string;
+  data?: Record<string, unknown>;
+  label?: string;
+  text?: string;
 }

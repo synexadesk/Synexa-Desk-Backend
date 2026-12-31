@@ -54,16 +54,11 @@ export function newPartOnly(text: string) {
     .trim();
 }
 
-/** Raw email → our simple format + the addresses it was sent to + whether it is an automatic reply */
+/** Raw email → our simple format + the addresses it was sent to */
 export async function parseEmail(raw: string | Buffer) {
   const mail = await simpleParser(raw);
   const from = mail.from?.value?.[0];
   const header = (name: string) => String(mail.headers.get(name) ?? '').toLowerCase();
-  const autoReply =
-    (header('auto-submitted') !== '' && header('auto-submitted') !== 'no') ||
-    ['bulk', 'junk', 'auto_reply', 'list'].includes(header('precedence')) ||
-    mail.headers.has('x-autoreply') ||
-    mail.headers.has('x-autorespond');
 
   const references = Array.isArray(mail.references) ? mail.references : mail.references ? [mail.references] : [];
   const message: IncomingMessage = {
@@ -82,7 +77,7 @@ export async function parseEmail(raw: string | Buffer) {
     header('delivered-to'),
     header('x-original-to'),
   ].filter(Boolean);
-  return { message, recipients, autoReply };
+  return { message, recipients };
 }
 
 /**
@@ -90,10 +85,20 @@ export async function parseEmail(raw: string | Buffer) {
  * so a failed email is tried again on the next round.
  */
 // A mailbox can hold thousands of old unread mails (a normal Gmail does), and they must never all become tickets.
-// So only mail that arrived AFTER the IMAP settings were saved is read, and at most this many per check (oldest first).
+// Every mail in a mailbox has a number (UID) that only goes up. We remember the biggest one we handled and ask for the bigger ones,
+// so a mail someone opened first in Gmail is still read, and the mailbox's read / unread marks are never touched.
+// The very first time (or when the server renumbers the mailbox) we only take mail from the last few minutes, then follow from there.
+// At most this many mails per check (oldest first).
 const MAX_EMAILS_PER_CHECK = 50;
+const FIRST_LOOK_MINUTES = 5;
 
-export async function readUnreadEmails(settings: EmailSettings, login: MailLogin, handle: (raw: Buffer) => Promise<void>) {
+/** Where we stopped in a mailbox. Filled in by readNewEmails while it works, so the caller can save it even when a mail fails. */
+export interface MailboxPlace {
+  lastUid: number | null;
+  uidValidity: number | null;
+}
+
+export async function readNewEmails(settings: EmailSettings, login: MailLogin, place: MailboxPlace, handle: (raw: Buffer) => Promise<void>) {
   const client = new ImapFlow({
     host: settings.imap_address!,
     port: settings.imap_port!,
@@ -103,24 +108,39 @@ export async function readUnreadEmails(settings: EmailSettings, login: MailLogin
   });
   client.on('error', () => {}); // a dropped connection (timeout, Wi-Fi) must not stop the API: the running command fails and the caller logs it
   await client.connect();
-  const lock = await client.getMailboxLock('INBOX');
+  const lock = await client.getMailboxLock('INBOX', { readOnly: true }); // we only look: nothing in the mailbox changes
   try {
-    const since = settings.updated_at ?? new Date(Date.now() - 5 * 60_000);
-    // 1. Which unread mails are new? (IMAP can only filter by day, so the exact time is checked below)
-    const found = await client.search({ seen: false, since }, { uid: true });
-    const candidates = Array.isArray(found) ? found : [];
-    const fresh: number[] = [];
-    if (candidates.length) {
-      for await (const mail of client.fetch(candidates, { uid: true, internalDate: true }, { uid: true })) {
-        if (mail.internalDate && new Date(mail.internalDate) >= since) fresh.push(mail.uid);
+    const box = client.mailbox;
+    if (!box) throw new Error('Could not open the INBOX');
+    const uidNext = Number(box.uidNext);
+    const uidValidity = Number(box.uidValidity);
+
+    const known = place.lastUid !== null && place.uidValidity === uidValidity;
+    let uids: number[] = [];
+    if (known) {
+      // "N:*" always returns the newest mail, even when it is older than N, so the number is checked again here
+      for await (const mail of client.fetch(`${place.lastUid! + 1}:*`, { uid: true }, { uid: true })) if (mail.uid > place.lastUid!) uids.push(mail.uid);
+    } else {
+      const since = new Date(Math.max(settings.updated_at?.getTime() ?? 0, Date.now() - FIRST_LOOK_MINUTES * 60_000));
+      const found = await client.search({ since }, { uid: true }); // IMAP can only filter by day, so the exact time is checked below
+      const candidates = Array.isArray(found) ? found : [];
+      if (candidates.length) {
+        for await (const mail of client.fetch(candidates, { uid: true, internalDate: true }, { uid: true })) {
+          if (mail.internalDate && new Date(mail.internalDate) >= since) uids.push(mail.uid);
+        }
       }
     }
-    // 2. Read them one by one (never the whole mailbox at once)
-    for (const uid of fresh.sort((a, b) => a - b).slice(0, MAX_EMAILS_PER_CHECK)) {
+    uids = uids.sort((a, b) => a - b);
+    const todo = uids.slice(0, MAX_EMAILS_PER_CHECK);
+
+    place.uidValidity = uidValidity;
+    for (const uid of todo) {
       const mail = await client.fetchOne(String(uid), { source: true }, { uid: true });
       if (mail && mail.source) await handle(mail.source);
-      await client.messageFlagsAdd([uid], ['\\Seen'], { uid: true });
+      place.lastUid = uid; // saved by the caller, even if the next mail fails
     }
+    // First look and everything was handled: from now on only mail that arrives later
+    if (!known && todo.length === uids.length) place.lastUid = Math.max(place.lastUid ?? 0, uidNext - 1);
   } finally {
     lock.release();
     await client.logout().catch(() => client.close()); // the connection may already be gone
@@ -142,7 +162,7 @@ export async function testImap(settings: EmailSettings, login: MailLogin) {
   await client.logout();
 }
 
-function smtpTransport(settings: EmailSettings, login: MailLogin) {
+export function smtpTransport(settings: EmailSettings, login: MailLogin) {
   return nodemailer.createTransport({
     host: settings.smtp_address!,
     port: settings.smtp_port!,

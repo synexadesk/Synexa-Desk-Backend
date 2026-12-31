@@ -234,7 +234,7 @@ export class CaptainKnowledgeService {
         data: { sync_status: 'needs_update', fail_reason: null, updated_at: new Date() },
       }),
     );
-    return this.sync.syncDocument(tenantId, id);
+    return this.sync.syncDocument(tenantId, id, { reread: true });
   }
 
   async removeDocument(tenantId: string, id: string) {

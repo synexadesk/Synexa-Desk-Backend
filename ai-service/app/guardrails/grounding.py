@@ -1,5 +1,6 @@
 import re
 
+from app.graph.language import normalize_digits
 from app.guardrails import GuardResult
 
 DEFAULT_MIN_OVERLAP = 0.25
@@ -17,7 +18,7 @@ def _meaningful_tokens(text: str) -> set[str]:
 
 
 def _numbers_in(text: str) -> set[str]:
-    return set(re.findall(r"\b\d+(?:[.,]\d+)?\b", text))
+    return set(re.findall(r"\b\d+(?:[.,]\d+)?\b", normalize_digits(text)))  # ۱۰۰۳ and 1003 are the same number
 
 
 def grounding_score(answer: str, sources: list[str]) -> float:
@@ -35,6 +36,7 @@ def check_grounding(
     answer: str,
     sources: list[str],
     min_overlap: float = DEFAULT_MIN_OVERLAP,
+    language: str = "en",
 ) -> GuardResult:
     if not answer or not answer.strip():
         return GuardResult(passed=False, reason="Answer is empty")
@@ -46,6 +48,10 @@ def check_grounding(
     if ungrounded_numbers:
         missing = ", ".join(sorted(ungrounded_numbers))
         return GuardResult(passed=False, reason=f"Ungrounded numbers not in sources: {missing}")
+
+    # The sources are English; an answer in Roman Urdu shares only a few words with them. The numbers (prices, order and tracking numbers) were checked above.
+    if language != "en":
+        return GuardResult(passed=True, reason="ok")
 
     score = grounding_score(answer, sources)
     if score < min_overlap:

@@ -6,8 +6,10 @@ import request from 'supertest';
 import { encryptSecrets } from '../src/common/security';
 import { env } from '../src/config/env';
 import { InboundService } from '../src/modules/channels/inbound.service';
+import { OutboundService } from '../src/modules/channels/outbound.service';
 import { ContactEmailsService } from '../src/modules/contact-emails/contact-emails.service';
 import { MailService } from '../src/modules/mail/mail.service';
+import { ShopifyActionsService } from '../src/modules/shopify/shopify-actions.service';
 import { startFakeShopify } from './fake-shopify';
 import { adminDb, api, cleanUp, startApp, TEST_AGENT } from './helpers';
 
@@ -52,7 +54,7 @@ describe('Shopify order actions', () => {
     }
   };
   const OLD_SCOPES = 'read_orders,write_orders,read_customers,read_products,read_draft_orders,write_draft_orders'; // before the extra order tools
-  const ALL_SCOPES = `${OLD_SCOPES},write_order_edits,write_returns,write_merchant_managed_fulfillment_orders,write_customers,write_discounts,write_store_credit_account_transactions`;
+  const ALL_SCOPES = `${OLD_SCOPES},write_order_edits,write_returns,write_merchant_managed_fulfillment_orders,write_customers,write_discounts,write_store_credit_account_transactions,read_locations`;
 
   beforeAll(async () => {
     shopify = await startFakeShopify();
@@ -120,7 +122,10 @@ describe('Shopify order actions', () => {
   });
 
   it('the customer is told in the chat about an action, unless the agent switched it off', async () => {
-    const told = async () => ((await boss.get(`/tickets/${ticketId}/messages`).expect(200)).body as any[]).filter((m) => m.kind === 'outgoing').map((m) => m.content as string);
+    const told = async () => {
+      await app.get(ShopifyActionsService).settled(); // the customer's message goes out in the background
+      return ((await boss.get(`/tickets/${ticketId}/messages`).expect(200)).body as any[]).filter((m) => m.kind === 'outgoing').map((m) => m.content as string);
+    };
     const before = (await told()).length;
 
     const quiet = seedOrder();
@@ -132,6 +137,24 @@ describe('Shopify order actions', () => {
     const after = await told();
     expect(after).toHaveLength(before + 1);
     expect(after[after.length - 1]).toMatch(/^Your order #10\d+ has been cancelled\. Your refund is on its way/);
+  });
+
+  it('the message to the customer goes out in the background; when it fails it is tried 3 more times by itself, then stays "failed"', async () => {
+    const actions = app.get(ShopifyActionsService);
+    actions.retryWaitsMs = [0, 0, 0];
+    const send = jest.spyOn(app.get(OutboundService) as any, 'send').mockRejectedValue(new Error('E2E: the channel is down'));
+    try {
+      await boss.post(`/shopify/orders/${seedOrder()}/cancel`, { ticket_id: ticketId }).expect(201); // the agent is not kept waiting for the message
+      await actions.settled();
+      for (let i = 0; i < 200 && send.mock.calls.length < 4; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 500)); // the last "failed" is saved
+      expect(send).toHaveBeenCalledTimes(4); // the first try + 3 by itself
+      const outgoing = ((await boss.get(`/tickets/${ticketId}/messages`).expect(200)).body as any[]).filter((m) => m.kind === 'outgoing');
+      expect(outgoing[outgoing.length - 1]).toMatchObject({ delivery_status: 'failed' }); // an agent can still press Retry
+    } finally {
+      send.mockRestore();
+      actions.retryWaitsMs = [5_000, 20_000, 60_000];
+    }
   });
 
   it('cancel: when Shopify says no nothing is written; cash on delivery moves no money', async () => {
@@ -184,7 +207,7 @@ describe('Shopify order actions', () => {
       orderId: expect.stringContaining('gid://shopify/Order/'),
       note: 'Broken',
       notify: true,
-      refundLineItems: [{ lineItemId: 'gid://shopify/LineItem/901', quantity: 1, restockType: 'RETURN' }],
+      refundLineItems: [{ lineItemId: 'gid://shopify/LineItem/901', quantity: 1, restockType: 'CANCEL', locationId: 'gid://shopify/Location/5' }], // not shipped yet: restocked at the location it ships from
       shipping: { amount: '250.00' },
       transactions: [{ gateway: 'bogus', kind: 'REFUND', parentId: 'gid://shopify/OrderTransaction/1', amount: '100.00' }],
     });
@@ -198,6 +221,62 @@ describe('Shopify order actions', () => {
     fake().maxRefundable = '0.00';
     await boss.post(`/shopify/orders/${order}/refund`, { amount: 5 }).expect(409);
     expect(await auditActions()).toContain('order.refund');
+  });
+
+  it('refund with restock: unshipped = CANCEL, shipped = RETURN (both at the item\'s location); without the permission the refund still goes through and the agent is told; "whole order" refunds what is left', async () => {
+    const line = (id: string, unfulfilledQuantity: number) => ({ id: `gid://shopify/LineItem/${id}`, title: 'Red Shirt', quantity: 2, unfulfilledQuantity, originalUnitPriceSet: { shopMoney: { amount: '1500.00', currencyCode: 'PKR' } }, variant: { legacyResourceId: '12' } });
+    const lineItems = () => fake().of('refundCreate').slice(-1)[0].variables.input.refundLineItems;
+    const shipped = (await boss.post(`/shopify/orders/${seedOrder({ lineItems: { nodes: [line('902', 0)] } })}/refund`, { items: [{ line_item_id: '902', quantity: 1 }], restock: true }).expect(201)).body;
+    expect(lineItems()).toEqual([{ lineItemId: 'gid://shopify/LineItem/902', quantity: 1, restockType: 'RETURN', locationId: 'gid://shopify/Location/5' }]);
+    expect(shipped.message).not.toContain('not put back in stock');
+
+    await boss.post(`/shopify/orders/${seedOrder()}/refund`, { items: [{ line_item_id: '901', quantity: 1 }] }).expect(201); // no restock asked
+    expect(lineItems()).toEqual([{ lineItemId: 'gid://shopify/LineItem/901', quantity: 1, restockType: 'NO_RESTOCK' }]);
+
+    // An old connection without the location permission: the money goes back, the items are not restocked, the agent is told
+    await connectShopify(ALL_SCOPES.replace(',read_locations', ''));
+    try {
+      const res = (await boss.post(`/shopify/orders/${seedOrder()}/refund`, { items: [{ line_item_id: '901', quantity: 1 }], restock: true }).expect(201)).body;
+      expect(res.message).toContain('not put back in stock');
+      expect(lineItems()).toEqual([{ lineItemId: 'gid://shopify/LineItem/901', quantity: 1, restockType: 'NO_RESTOCK' }]);
+    } finally {
+      await connectShopify(ALL_SCOPES);
+    }
+
+    // The whole order: everything that is still refundable (500.00 in the pretend shop), no items
+    fake().reset();
+    const whole = seedOrder();
+    await boss.post(`/shopify/orders/${whole}/refund`, { whole_order: true, reason: 'AI suggested' }).expect(201);
+    const input = fake().of('refundCreate')[0].variables.input;
+    expect(input.refundLineItems).toEqual([]);
+    expect(input.transactions).toEqual([expect.objectContaining({ parentId: 'gid://shopify/OrderTransaction/1', amount: '500.00' })]);
+    await boss.post(`/shopify/orders/${whole}/refund`, { whole_order: true, amount: 10 }).expect(400);
+    await boss.post(`/shopify/orders/${whole}/refund`, { whole_order: true, items: [{ line_item_id: '901', quantity: 1 }] }).expect(400);
+    fake().maxRefundable = '0.00';
+    await boss.post(`/shopify/orders/${whole}/refund`, { whole_order: true }).expect(409);
+  });
+
+  it('an AI refund suggestion without an amount: approving it refunds the whole order', async () => {
+    const order = seedOrder();
+    const db = await adminDb();
+    let proposalId: string;
+    try {
+      proposalId = (await db.query(
+        `INSERT INTO ai_action_proposals (tenant_id, ticket_id, action, order_id, order_number, amount, currency, reason) VALUES ($1, $2, 'refund_order', $3, $4, NULL, 'PKR', 'Wrong size') RETURNING id`,
+        [storeId, ticketId, order, `#${order}`],
+      )).rows[0].id;
+    } finally {
+      await db.end();
+    }
+    const approved = (await boss.post(`/captain/proposals/${proposalId}/approve`).expect(201)).body;
+    expect(JSON.stringify(approved)).toContain('Refunded');
+    expect(fake().of('refundCreate')[0].variables.input.transactions).toEqual([expect.objectContaining({ amount: '500.00' })]);
+  });
+
+  it('change address: an address without a name (written in the chat) keeps the names the order already has', async () => {
+    const order = seedOrder();
+    await boss.post(`/shopify/orders/${order}/shipping-address`, { address1: 'New Road 9', city: 'Karachi', country_code: 'PK', first_name: '', last_name: '' }).expect(201);
+    expect(fake().of('orderUpdate')[0].variables.input.shippingAddress).toMatchObject({ firstName: 'Sam', lastName: 'Shopper', address1: 'New Road 9' });
   });
 
   it('change address: changes it in Shopify and tells the ticket; a cancelled order is refused', async () => {
@@ -422,7 +501,10 @@ describe('Shopify order actions', () => {
   // ---------------------------------------------------------------- the extra order tools
   describe('more order tools', () => {
     const post = (orderId: string, path: string, body: object = {}, as = boss) => as.post(`/shopify/orders/${orderId}/${path}`, { ticket_id: ticketId, ...body });
-    const told = async () => ((await boss.get(`/tickets/${ticketId}/messages`).expect(200)).body as any[]).filter((m) => m.kind === 'outgoing').map((m) => m.content as string);
+    const told = async () => {
+      await app.get(ShopifyActionsService).settled(); // the customer's message goes out in the background
+      return ((await boss.get(`/tickets/${ticketId}/messages`).expect(200)).body as any[]).filter((m) => m.kind === 'outgoing').map((m) => m.content as string);
+    };
     const shipped = { displayFulfillmentStatus: 'FULFILLED', fulfillments: [{ displayStatus: 'IN_TRANSIT', deliveredAt: null, updatedAt: '2026-12-02T10:00:00Z', trackingInfo: [] }] };
     const makeMacro = (actions: { type: string; value: string }[], as = boss) => as.post('/macros', { name: `E2E Tool Macro ${++seq}`, visibility: 'public', actions });
     const runMacro = (id: string) => boss.post(`/macros/${id}/run`, { ticket_id: ticketId });
@@ -592,7 +674,7 @@ describe('Shopify order actions', () => {
       const swap = (await post(order, 'edit-items', { changes: [{ line_item_id: '901', variant_id: '12' }] }).expect(201)).body;
       expect(swap.preview).toMatchObject({ new_total: 3600, difference: 600, items: [{ title: 'Variant 12', quantity: 2 }] });
       expect(swap.message).toContain('still has to pay');
-      expect(fake().of('orderEditCommit')[0].variables).toMatchObject({ notify: false, staffNote: 'Edited by E2E Order Boss in OmniDesk' });
+      expect(fake().of('orderEditCommit')[0].variables).toMatchObject({ notify: false, staffNote: 'Edited by E2E Order Boss in Synexa Desk' });
       expect(fake().orders.get(order).totalPriceSet.shopMoney.amount).toBe('3600.00');
       expect((await told()).pop()).toMatch(/It now has: Variant 12 ×2\. The new total is PKR 3600\.00 \(PKR 600\.00 more than before\)/);
 
@@ -912,14 +994,14 @@ describe('Shopify order actions', () => {
 
       // Only the email the customer writes from: used at once
       const only = (await findFor('#5001').expect(200)).body;
-      expect(only).toMatchObject({ found: true, email_source: 'only', email_used: 'e***@example.com' });
+      expect(only).toMatchObject({ found: true, email_source: 'only', email_used: 'e2e-shopper@example.com' });
       expect(only.ask_default).toBeUndefined();
 
-      // A second email: now we must ask (numbers, masked)
+      // A second email: now we must ask (numbers, the whole emails)
       await emails().add(storeId, contactId, 'second-mail@example.com');
       const ask = (await findFor('#5001').expect(200)).body;
       expect(ask).toMatchObject({ found: false, needs_email: true });
-      expect(ask.emails).toEqual([{ n: 1, email: 'e***@example.com', default: false }, { n: 2, email: 's***@example.com', default: false }]);
+      expect(ask.emails).toEqual([{ n: 1, email: 'e2e-shopper@example.com', default: false }, { n: 2, email: 'second-mail@example.com', default: false }]);
 
       // The customer answers "1": found, and (once) the default is asked
       const first = (await findFor('#5001', '1').expect(200)).body;
@@ -930,12 +1012,12 @@ describe('Shopify order actions', () => {
       // The customer picks the second as default
       const post = (body: object) => http().post('/internal/ai/default-email').set('x-service-token', env.serviceToken).send({ store_id: storeId, ticket_id: ticketId, ...body });
       expect((await post({ choice: '9' }).expect(200)).body.ok).toBe(false);
-      expect((await post({ choice: '2' }).expect(200)).body).toEqual({ ok: true, email: 's***@example.com' });
+      expect((await post({ choice: '2' }).expect(200)).body).toEqual({ ok: true, email: 'second-mail@example.com' });
 
       // No email given: the default is used. The order is under the other email, so: not found, and the other emails are offered
       const miss = (await findFor('#5001').expect(200)).body;
-      expect(miss).toMatchObject({ found: false, email_source: 'default', email_used: 's***@example.com' });
-      expect(miss.other_emails).toEqual([{ n: 1, email: 'e***@example.com', default: false }]);
+      expect(miss).toMatchObject({ found: false, email_source: 'default', email_used: 'second-mail@example.com' });
+      expect(miss.other_emails).toEqual([{ n: 1, email: 'e2e-shopper@example.com', default: false }]);
     });
 
     it('an email the customer writes is saved (verified when Shopify has an order for it); at most 5 emails', async () => {

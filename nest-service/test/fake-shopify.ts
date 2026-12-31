@@ -120,6 +120,18 @@ export async function startFakeShopify() {
       }
       case 'order':
         return { order: fake.orders.get(String(variables.id).split('/').pop()!) ?? null };
+      case 'restockInfo': {
+        // Units not shipped: all of them, unless the line says `unfulfilledQuantity` (0 = shipped). Every item ships from location 5.
+        const order = fake.orders.get(String(variables.id).split('/').pop()!);
+        if (!order) return { order: null };
+        const lines = order.lineItems.nodes;
+        return {
+          order: {
+            lineItems: { nodes: lines.map((l: any) => ({ id: l.id, unfulfilledQuantity: l.unfulfilledQuantity ?? l.quantity })) },
+            fulfillmentOrders: { nodes: [{ assignedLocation: { location: { id: 'gid://shopify/Location/5' } }, lineItems: { nodes: lines.map((l: any) => ({ lineItem: { id: l.id } })) } }] },
+          },
+        };
+      }
       case 'orders': {
         // The searches OmniDesk uses: email:"x" and name:1003
         const email = /email:"([^"]+)"/.exec(variables.query ?? '')?.[1]?.toLowerCase();

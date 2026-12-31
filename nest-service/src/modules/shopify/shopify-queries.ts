@@ -23,6 +23,15 @@ query suggestedRefund($id: ID!, $items: [RefundLineItemInput!], $shipping: Money
   }
 }`;
 
+// For putting a refunded item back in stock: how many units have not shipped yet, and the location each item ships from
+export const RESTOCK_INFO = `
+query restockInfo($id: ID!) {
+  order(id: $id) {
+    lineItems(first: 50) { nodes { id unfulfilledQuantity } }
+    fulfillmentOrders(first: 20) { nodes { assignedLocation { location { id } } lineItems(first: 50) { nodes { lineItem { id } } } } }
+  }
+}`;
+
 // Shopify (API 2026-04 and later) refuses a refund without an idempotency key: a retried request with the same key is not refunded twice
 export const CREATE_REFUND = `
 mutation refundCreate($input: RefundInput!, $idempotencyKey: String!) {

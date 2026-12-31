@@ -62,7 +62,7 @@ export class TiktokService {
 
     const { businessId, scopes, secrets } = await exchangeTiktokCode(app, code, tiktokCallbackUrl());
     const missing = TIKTOK_SCOPES.filter((scope) => !scopes.includes(scope));
-    if (missing.length) throw new BadRequestException(`Please allow everything OmniDesk asks for on TikTok (missing: ${missing.join(', ')})`);
+    if (missing.length) throw new BadRequestException(`Please allow everything Synexa Desk asks for on TikTok (missing: ${missing.join(', ')})`);
     const account = await tiktokAccount(app, businessId, secrets.access_token);
 
     // TikTok sends all accounts' messages to one address per app: make sure it is this server

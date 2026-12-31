@@ -7,7 +7,7 @@ import { SsoSettingsDto, UpdateAccountDto } from './account.dto';
 const ACCOUNT_FIELDS = {
   id: true, account_number: true, name: true, slug: true, plan: true, features: true, shopify_domain: true,
   support_email: true, language: true, currency: true, timezone: true, auto_resolve_days: true,
-  auto_resolve_message: true, continuity_via_email: true, audio_transcription: true, urgent_audio_alert: true,
+  auto_resolve_message: true, chat_retention_days: true, continuity_via_email: true, audio_transcription: true, urgent_audio_alert: true,
   created_at: true, updated_at: true,
 } as const;
 

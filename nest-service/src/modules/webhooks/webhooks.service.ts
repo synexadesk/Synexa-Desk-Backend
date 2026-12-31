@@ -43,8 +43,7 @@ export class WebhooksService {
 
   /** One email (forwarded to /webhooks/email, or read over IMAP) */
   async receiveEmail(raw: string | Buffer, knownInbox?: InboxRef, envelopeTo?: string) {
-    const { message, recipients, autoReply } = await parseEmail(raw);
-    if (autoReply) return 'skipped: automatic reply';
+    const { message, recipients } = await parseEmail(raw);
 
     let ref = knownInbox ?? null;
     for (const address of [envelopeTo, ...recipients]) {

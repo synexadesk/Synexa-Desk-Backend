@@ -4,7 +4,7 @@ import { hmac, randomToken } from '../../../common/security';
 import { ChannelAdapter } from '../channel.types';
 import { callApi, need } from './call-api';
 
-/** The signature on every reply we send: X-OmniDesk-Signature: sha256=<HMAC-SHA256(api key, body)> */
+/** The signature on every reply we send: X-SynexaDesk-Signature: sha256=<HMAC-SHA256(api key, body)> */
 export const apiSignature = (apiKey: string, body: string) => `sha256=${hmac('sha256', apiKey, body, 'hex')}`;
 
 /**
@@ -56,7 +56,7 @@ export const apiAdapter: ChannelAdapter = {
     const body = JSON.stringify({ event: 'message.created', inbox_key: inbox.channelKey, to: message.to, text: message.text, ...(attachments.length ? { attachments } : {}) });
     const answer = await callApi<{ id?: string }>(String(inbox.config.webhookUrl), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-omnidesk-signature': apiSignature(inbox.secrets.api_key, body) },
+      headers: { 'content-type': 'application/json', 'x-synexadesk-signature': apiSignature(inbox.secrets.api_key, body) },
       json: JSON.parse(body),
     });
     return { externalId: answer?.id };

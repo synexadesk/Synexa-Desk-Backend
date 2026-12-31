@@ -12,7 +12,9 @@ from app.graph.nodes.output_guard import output_guard_node
 from app.graph.nodes.retrieve import retrieve_node
 from app.graph.nodes.route import route_node
 from app.graph.nodes.run_tools import run_tools_node
+from app.graph.nodes.triage import triage_node
 from app.graph.state import MAX_TOOL_CALLS, ReplyState, RouteTarget
+from app.tools.guard import broken_tool
 
 
 def _after_input_guard(state: ReplyState) -> str:
@@ -50,6 +52,11 @@ def _after_agent(state: ReplyState) -> str:
     return "output_guard"
 
 
+def _after_run_tools(state: ReplyState) -> str:
+    # A tool broke (took too long, or failed): stop here, a person takes the chat (see decide)
+    return "decide" if broken_tool(state.get("tools_used")) else "agent"
+
+
 def _after_output_guard(state: ReplyState) -> str:
     return "agent" if state.get("should_retry") else "decide"
 
@@ -59,6 +66,7 @@ def build_reply_graph():
 
     graph.add_node("input_guard", input_guard_node)
     graph.add_node("classify", classify_node)
+    graph.add_node("triage", triage_node)
     graph.add_node("route", route_node)
     graph.add_node("collect_order_details", collect_order_details_node)
     graph.add_node("default_email", default_email_node)
@@ -71,7 +79,8 @@ def build_reply_graph():
 
     graph.add_edge(START, "input_guard")
     graph.add_conditional_edges("input_guard", _after_input_guard, {"classify": "classify", "decide": "decide"})
-    graph.add_edge("classify", "route")
+    graph.add_edge("classify", "triage")
+    graph.add_edge("triage", "route")
     graph.add_conditional_edges(
         "route",
         _after_route,
@@ -90,7 +99,7 @@ def build_reply_graph():
         _after_agent,
         {"run_tools": "run_tools", "output_guard": "output_guard", "decide": "decide"},
     )
-    graph.add_edge("run_tools", "agent")
+    graph.add_conditional_edges("run_tools", _after_run_tools, {"agent": "agent", "decide": "decide"})
     graph.add_conditional_edges("output_guard", _after_output_guard, {"agent": "agent", "decide": "decide"})
     graph.add_edge("decide", END)
 

@@ -15,27 +15,27 @@ function layout(title: string, paragraphs: string[], button?: { label: string; u
 }
 
 export function inviteEmail(to: string, d: { storeName: string; inviterName: string; link: string }): Email {
-  const title = `You're invited to ${d.storeName} on OmniDesk`;
-  const lines = [`${d.inviterName} invited you to help customers of ${d.storeName}.`, 'Set your password to start. The link works for 7 days.'];
+  const title = `${d.storeName} invited you to Synexa Desk`;
+  const lines = [`${d.inviterName} from ${d.storeName} invited you to join their team on Synexa Desk and help their customers.`, 'Set your password to start. The link works for 7 days.'];
   return { to, subject: title, text: `${lines.join('\n')}\n\n${d.link}`, html: layout(title, lines, { label: 'Accept invite', url: d.link }) };
 }
 
 export function addedToStoreEmail(to: string, d: { storeName: string; inviterName: string; link: string }): Email {
-  const title = `You were added to ${d.storeName} on OmniDesk`;
-  const lines = [`${d.inviterName} added you to ${d.storeName}.`, 'Log in with your usual password and pick the store in the store switcher.'];
-  return { to, subject: title, text: `${lines.join('\n')}\n\n${d.link}`, html: layout(title, lines, { label: 'Open OmniDesk', url: d.link }) };
+  const title = `${d.storeName} added you to Synexa Desk`;
+  const lines = [`${d.inviterName} from ${d.storeName} added you to their team on Synexa Desk.`, 'Log in with your usual password and pick the store in the store switcher.'];
+  return { to, subject: title, text: `${lines.join('\n')}\n\n${d.link}`, html: layout(title, lines, { label: 'Open Synexa Desk', url: d.link }) };
 }
 
 export function resetPasswordEmail(to: string, d: { link: string }): Email {
-  const title = 'Reset your OmniDesk password';
+  const title = 'Reset your Synexa Desk password';
   const lines = ['Someone (hopefully you) asked to reset your password.', 'The link works for 1 hour. If it was not you, you can ignore this email.'];
   return { to, subject: title, text: `${lines.join('\n')}\n\n${d.link}`, html: layout(title, lines, { label: 'Choose a new password', url: d.link }) };
 }
 
 export function welcomeEmail(to: string, d: { name: string; storeName: string; link: string }): Email {
-  const title = `Welcome to OmniDesk, ${d.name}`;
+  const title = `Welcome to Synexa Desk, ${d.name}`;
   const lines = [`Your store ${d.storeName} is ready.`, 'Next: add an inbox (WhatsApp, Instagram, email or the website chat) in Settings → Inboxes.'];
-  return { to, subject: title, text: `${lines.join('\n')}\n\n${d.link}`, html: layout(title, lines, { label: 'Open OmniDesk', url: d.link }) };
+  return { to, subject: title, text: `${lines.join('\n')}\n\n${d.link}`, html: layout(title, lines, { label: 'Open Synexa Desk', url: d.link }) };
 }
 
 export function notificationEmail(to: string, d: { subject: string; actor: string; body: string; link: string }): Email {
@@ -44,7 +44,7 @@ export function notificationEmail(to: string, d: { subject: string; actor: strin
 }
 
 export function testEmail(to: string, d: { sentBy: string }): Email {
-  const title = 'OmniDesk test email';
+  const title = 'Synexa Desk test email';
   const lines = [`${d.sentBy} sent this test from Super Admin.`, 'If you can read it, your email settings (SMTP) work.'];
   return { to, subject: title, text: lines.join('\n'), html: layout(title, lines) };
 }

@@ -59,7 +59,7 @@ export class ShopifyPrivacyService {
 
     const text = [
       `Shopify sent a data request for a customer of ${shop}.`,
-      'The data OmniDesk holds about this customer is attached as a JSON file.',
+      'The data Synexa Desk holds about this customer is attached as a JSON file.',
       'Please send it to the customer as Shopify asks (within 30 days).',
     ].join('\n');
     for (const to of admins) {

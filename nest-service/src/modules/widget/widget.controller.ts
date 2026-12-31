@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Headers, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Ip, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Public } from '../../common/decorators';
-import { StartSessionDto, WidgetFileDto, WidgetMessageDto, WidgetMessagesQuery, WidgetTokenQuery } from './widget.dto';
+import { StartSessionDto, WidgetAskDto, WidgetFileDto, WidgetMessageDto, WidgetMessagesQuery, WidgetTokenQuery } from './widget.dto';
 import { WidgetService } from './widget.service';
 
 /**
@@ -24,6 +24,12 @@ export class WidgetController {
   @Post('sessions')
   startSession(@Body() dto: StartSessionDto, @Headers('origin') origin?: string) {
     return this.widget.startSession(dto, origin);
+  }
+
+  /** POST /widget/ask  { token, message, history? } → { reply, handoff } — the assistant answers; nothing is saved (a website's "ask us" box) */
+  @Post('ask')
+  ask(@Body() dto: WidgetAskDto, @Ip() ip: string, @Headers('origin') origin?: string) {
+    return this.widget.ask(dto, ip, origin);
   }
 
   /** POST /widget/messages  { token, content }  (header x-visitor-token) */

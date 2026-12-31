@@ -46,6 +46,7 @@ import { FileStorageModule } from './common/file-storage';
 import { FilesModule } from './modules/files/files.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { InternalAiModule } from './modules/internal-ai/internal-ai.module';
+import { AiActionsModule } from './modules/ai-actions/ai-actions.module';
 import { CaptainModule } from './modules/captain/captain.module';
 import { CaptainAssistantsModule } from './modules/captain-assistants/captain-assistants.module';
 import { CaptainToolsModule } from './modules/captain-tools/captain-tools.module';
@@ -100,6 +101,7 @@ import { CaptainKnowledgeModule } from './modules/captain-knowledge/captain-know
     FilesModule,
     IntegrationsModule, // Settings → Integrations: webhooks + dashboard apps
     InternalAiModule, // Internal routes called by the Python AI service (x-service-token)
+    AiActionsModule,
     CaptainModule, // Listens to customer messages, calls AI service, handles reply/draft/handoff/resolve
     CaptainAssistantsModule, // Captain assistants, rules, scenarios, inbox links
     CaptainToolsModule, // Captain custom HTTP tools + test connection

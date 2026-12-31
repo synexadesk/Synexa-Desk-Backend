@@ -24,7 +24,7 @@ def _run_checks(state: ReplyState) -> GuardResult:
 
     source_texts = _collect_source_texts(state)
     if source_texts:
-        return check_grounding(answer, source_texts)
+        return check_grounding(answer, source_texts, language=state.get("language") or "en")
     return GuardResult(passed=True, reason="ok")
 
 

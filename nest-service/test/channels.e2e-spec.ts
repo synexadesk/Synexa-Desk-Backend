@@ -5,7 +5,7 @@ import { PlatformConfig } from '../src/common/platform-config';
 import { MailService } from '../src/modules/mail/mail.service';
 import { telegramWebhookSecret } from '../src/modules/channels/adapters/telegram.adapter';
 import { startFakeProvider } from './fake-provider';
-import { adminDb, api, cleanUp, login, startApp } from './helpers';
+import { ABC, adminDb, api, cleanUp, login, startApp } from './helpers';
 
 // Telegram, SMS, Messenger, Instagram, Email and Shopify — each: connect, a message comes in, the reply goes out
 describe('Other channels', () => {
@@ -137,7 +137,7 @@ describe('Other channels', () => {
         '',
         body,
       ].join('\r\n');
-    const forward = (raw: string, secret = 'e2e-email-secret') => http().post('/webhooks/email').set('x-omnidesk-secret', secret).send({ raw });
+    const forward = (raw: string, secret = 'e2e-email-secret') => http().post('/webhooks/email').set('x-synexadesk-secret', secret).send({ raw });
 
     beforeAll(async () => {
       inbox = await newInbox('E2E Email', 'email');
@@ -166,10 +166,6 @@ describe('Other channels', () => {
       await forward(email('e2e-mail-4', 'Re: E2E Order question', ['In-Reply-To: <e2e-mail-1@example.com>', 'References: <e2e-mail-1@example.com>'], wrapped)).expect(200);
       const thread = (await api(app, alex).get(`/tickets/${ticket.id}/messages`)).body.filter((m: any) => m.kind === 'incoming');
       expect(thread.map((m: any) => m.content)).toContain('ans me');
-
-      // Out-of-office replies are ignored
-      const auto = await forward(email('e2e-mail-3', 'Automatic reply', ['Auto-Submitted: auto-replied'])).expect(200);
-      expect(auto.body.result).toContain('automatic');
     });
 
     it('settings: passwords are never returned; a reply without SMTP fails with a clear reason', async () => {
@@ -246,9 +242,11 @@ describe('Other channels', () => {
       await webhook(order, 'e2e-shopify-1').expect(200);
       await webhook(order, 'e2e-shopify-1').expect(200); // Shopify sends it again
 
-      // Orders are read from Shopify when needed; this shop is not really connected, so the panel has none
+      // Orders are read from Shopify when needed, never kept from a webhook: the panel shows no order of this shop
+      // (the store may have a real Shopify connection of another shop: then the panel has a group per email, but none with this order)
       const contact = (await api(app, alex).get('/contacts?search=e2e-customer@example.com').expect(200)).body.data[0];
-      expect((await api(app, alex).get(`/shopify/orders?contact_id=${contact.id}`).expect(200)).body).toEqual([]);
+      const panel = (await api(app, alex).get(`/shopify/orders?contact_id=${contact.id}`).expect(200)).body as { orders?: unknown[] }[];
+      expect(panel.flatMap((group) => group.orders ?? [])).toEqual([]);
     });
 
     it('privacy webhooks: data_request emails the administrators, redact deletes only that customer', async () => {
@@ -292,7 +290,25 @@ describe('Other channels', () => {
 
       // shop/redact: the chats of this Shopify shop go, other inboxes are not touched
       const emailTicket = (await api(app, alex).get('/tickets?search=E2E').expect(200)).body.data.find((t: any) => t.inbox_id !== inbox.id);
-      await webhook({ shop_domain: SHOP }, 'e2e-privacy-5', 'shop/redact').expect(200);
+      // ... and it removes only the connection of THIS shop. The store may already have a real Shopify connection of another shop (the dev store does): it must survive.
+      const db = await adminDb();
+      const connection = async () => (await db.query(`SELECT settings->>'shop' AS shop FROM integrations WHERE tenant_id = $1 AND app_id = 'shopify'`, [ABC])).rows[0]?.shop as string | undefined;
+      const saved = (await db.query(`SELECT settings, credentials_encrypted, connected_by, connected_at FROM integrations WHERE tenant_id = $1 AND app_id = 'shopify'`, [ABC])).rows[0];
+      try {
+        if (!saved) await db.query(`INSERT INTO integrations (tenant_id, app_id, settings) VALUES ($1, 'shopify', '{"shop": "other-shop.myshopify.com"}')`, [ABC]);
+        const other = await connection();
+        expect(other).not.toBe(SHOP);
+        await webhook({ shop_domain: SHOP }, 'e2e-privacy-5', 'shop/redact').expect(200);
+        expect(await connection()).toBe(other); // another shop's connection is still there
+
+        await db.query(`UPDATE integrations SET settings = settings || jsonb_build_object('shop', $2::text) WHERE tenant_id = $1 AND app_id = 'shopify'`, [ABC, SHOP]); // now it is this shop's
+        await webhook({ shop_domain: SHOP }, 'e2e-privacy-6', 'shop/redact').expect(200);
+        expect(await connection()).toBeUndefined(); // this shop's connection is gone
+      } finally {
+        await db.query(`DELETE FROM integrations WHERE tenant_id = $1 AND app_id = 'shopify'`, [ABC]);
+        if (saved) await db.query(`INSERT INTO integrations (tenant_id, app_id, settings, credentials_encrypted, connected_by, connected_at) VALUES ($1, 'shopify', $2::jsonb, $3, $4, $5)`, [ABC, JSON.stringify(saved.settings), saved.credentials_encrypted, saved.connected_by, saved.connected_at]);
+        await db.end();
+      }
       await api(app, alex).get(`/tickets/${stays.ticket.id}`).expect(404);
       await api(app, alex).get(`/contacts/${stays.contact.id}`).expect(404);
       if (emailTicket) await api(app, alex).get(`/tickets/${emailTicket.id}`).expect(200);

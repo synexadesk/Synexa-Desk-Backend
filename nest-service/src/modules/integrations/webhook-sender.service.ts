@@ -18,8 +18,8 @@ const WEBHOOK_EVENT: Partial<Record<TicketEventName, string>> = {
 /**
  * Settings → Integrations → Webhooks: sends events to the store's own server.
  *   POST <url>   { event, store_id, sent_at, ticket | message + ticket | contact }
- *   headers      x-omnidesk-event: ticket_created
- *                x-omnidesk-signature: sha256=<HMAC-SHA256 of the body with the webhook's secret>
+ *   headers      x-synexadesk-event: ticket_created
+ *                x-synexadesk-signature: sha256=<HMAC-SHA256 of the body with the webhook's secret>
  * Sent in the background (a slow server never slows the agent down). Each webhook remembers its
  * last result. No retries yet: that comes with the queue (BullMQ).
  */
@@ -41,7 +41,7 @@ export class WebhookSender {
 
   /** "Send test" in Settings: a small test event, right now; returns the result ("200 OK" / "Error: …") */
   sendTest(tenantId: string, hook: webhooks) {
-    return this.post(tenantId, hook, { event: 'test', store_id: tenantId, sent_at: new Date().toISOString(), text: 'A test from OmniDesk' });
+    return this.post(tenantId, hook, { event: 'test', store_id: tenantId, sent_at: new Date().toISOString(), text: 'A test from Synexa Desk' });
   }
 
   private async onTicketEvent(name: TicketEventName, event: TicketEvent) {
@@ -80,9 +80,9 @@ export class WebhookSender {
         redirect: 'manual', // never follow a redirect to another (maybe private) address
         headers: {
           'content-type': 'application/json',
-          'user-agent': 'OmniDesk-Webhooks',
-          'x-omnidesk-event': body.event,
-          'x-omnidesk-signature': `sha256=${hmac('sha256', secret, json, 'hex')}`,
+          'user-agent': 'SynexaDesk-Webhooks',
+          'x-synexadesk-event': body.event,
+          'x-synexadesk-signature': `sha256=${hmac('sha256', secret, json, 'hex')}`,
         },
         body: json,
         signal: AbortSignal.timeout(10_000),

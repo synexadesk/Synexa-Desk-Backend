@@ -1,5 +1,5 @@
 /*
- * OmniDesk chat widget (mascot version).
+ * Synexa Desk chat widget (mascot version).
  * Add to any website (before </body>):
  *   <script src="https://YOUR-API/widget.js" data-token="web_xxxxx" defer></script>
  * Optional attributes:
@@ -11,7 +11,7 @@
 (function () {
   var script = document.currentScript;
   var TOKEN = script && script.dataset.token;
-  if (!TOKEN) return console.warn('OmniDesk widget: data-token is missing');
+  if (!TOKEN) return console.warn('Synexa Desk widget: data-token is missing');
   var API = script.dataset.api || new URL(script.src).origin;
   var STORAGE_KEY = 'omnidesk:' + TOKEN;
   var KNOWN = { name: script.dataset.name, email: script.dataset.email };
@@ -89,14 +89,14 @@
   // ---------- the UI lives in a shadow root, so the shop's CSS can't break it ----------
   var BOY =
     '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="boy" viewBox="0 0 140 160">' +
-    '<path d="M26 160 Q26 110 70 104 Q114 110 114 160 Z" fill="#2563eb"/>' +
-    '<path d="M44 118 Q70 132 96 118 L96 128 Q70 142 44 128 Z" fill="#1d4ed8" opacity=".55"/>' +
+    '<path d="M26 160 Q26 110 70 104 Q114 110 114 160 Z" fill="#3A6B4C"/>' +
+    '<path d="M44 118 Q70 132 96 118 L96 128 Q70 142 44 128 Z" fill="#2D5A3D" opacity=".55"/>' +
     '<path d="M48 140 Q70 150 92 140 L96 160 L44 160 Z" fill="#1e40af" opacity=".45"/>' +
-    '<ellipse cx="70" cy="106" rx="27" ry="10" fill="#1d4ed8"/>' +
+    '<ellipse cx="70" cy="106" rx="27" ry="10" fill="#2D5A3D"/>' +
     '<line x1="62" y1="112" x2="61" y2="128" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>' +
     '<line x1="78" y1="112" x2="79" y2="128" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>' +
     '<circle cx="61" cy="129" r="2.2" fill="#fff"/><circle cx="79" cy="129" r="2.2" fill="#fff"/>' +
-    '<path d="M34 120 Q24 138 28 156" stroke="#2563eb" stroke-width="15" stroke-linecap="round" fill="none"/>' +
+    '<path d="M34 120 Q24 138 28 156" stroke="#3A6B4C" stroke-width="15" stroke-linecap="round" fill="none"/>' +
     '<circle cx="28" cy="158" r="7.5" fill="#fcd5b0"/>' +
     '<circle cx="40" cy="76" r="5.5" fill="#f4bf94"/><circle cx="100" cy="76" r="5.5" fill="#f4bf94"/>' +
     '<circle cx="70" cy="72" r="31" fill="#fcd5b0"/>' +
@@ -108,15 +108,15 @@
     '<path d="M33 66 Q70 54 116 68 Q104 78 70 71 Q46 70 33 66 Z" fill="#d97706"/>' +
     '<circle cx="70" cy="28.5" r="3.4" fill="#d97706"/>' +
     '<rect x="49" y="38" width="42" height="15" rx="5" fill="#fff"/>' +
-    '<text x="70" y="48.8" text-anchor="middle" font-size="8.6" font-weight="800" fill="#1d4ed8" font-family="Arial, Helvetica, sans-serif">Need help</text>' +
+    '<text x="70" y="48.8" text-anchor="middle" font-size="8.6" font-weight="800" fill="#2D5A3D" font-family="Arial, Helvetica, sans-serif">Need help</text>' +
     '<g class="wave">' +
-    '<path d="M100 116 Q124 104 122 74" stroke="#2563eb" stroke-width="16" stroke-linecap="round" fill="none"/>' +
+    '<path d="M100 116 Q124 104 122 74" stroke="#3A6B4C" stroke-width="16" stroke-linecap="round" fill="none"/>' +
     '<circle cx="122" cy="66" r="9.5" fill="#fcd5b0"/>' +
     '<path d="M114 62 Q113 54 117 53 M120 57 Q120 49 124 49 M127 58 Q129 52 132 53" stroke="#fcd5b0" stroke-width="4.2" stroke-linecap="round" fill="none"/>' +
     '</g></symbol></defs></svg>';
 
   var CSS =
-    ':host{--c:#2563eb;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0f172a}' +
+    ':host{--c:#3A6B4C;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0f172a}' +
     '*{box-sizing:border-box;font-family:inherit}' +
     '.mascot{display:block}' +
     // mascot button + speech bubble
@@ -133,7 +133,7 @@
     '.modal.open{display:flex;animation:rise .2s ease}' +
     '@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}' +
     '.header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #f1f5f9}' +
-    '.header-avatar{width:40px;height:40px;border-radius:50%;background:#dbeafe;overflow:hidden;flex-shrink:0;position:relative}' +
+    '.header-avatar{width:40px;height:40px;border-radius:50%;background:#DCEBE1;overflow:hidden;flex-shrink:0;position:relative}' +
     '.header-avatar .mascot{position:absolute;left:2px;top:4px;width:36px}.header-avatar svg{display:block;width:100%}' +
     '.titles{flex:1;min-width:0}.titles h3{margin:0;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.titles p{margin:2px 0 0;font-size:12px;color:#16a34a;display:flex;align-items:center;gap:5px}' +
@@ -147,13 +147,13 @@
     '.signin{padding:22px;gap:12px;overflow-y:auto}.hero{display:flex;justify-content:center}.hero .mascot{width:96px}.hero svg{display:block;width:100%}' +
     '.signin h4{margin:0;font-size:20px;text-align:center}.signin p{margin:0 0 6px;color:#64748b;font-size:14px;text-align:center}' +
     'input,textarea{width:100%;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;font-size:14px;outline:none;background:#fff;color:#0f172a}' +
-    'input:focus,textarea:focus{border-color:var(--c);box-shadow:0 0 0 3px rgba(37,99,235,.12)}' +
+    'input:focus,textarea:focus{border-color:var(--c);box-shadow:0 0 0 3px rgba(58,107,76,.12)}' +
     '.btn{width:100%;padding:12px;border:0;border-radius:12px;background:var(--c);color:#fff;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}' +
     '.btn:hover{filter:brightness(.92)}.btn:disabled{opacity:.6;cursor:default}' +
     '.error{color:#dc2626;font-size:12px;min-height:16px;text-align:center}' +
     // chat list
     '.home{padding:14px 14px 0;gap:10px}' +
-    '.greet{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#eff6ff,#dbeafe);border-radius:14px;padding:10px 12px}' +
+    '.greet{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#EEF5F0,#DCEBE1);border-radius:14px;padding:10px 12px}' +
     '.greet .mascot{width:46px;flex-shrink:0}.greet svg{display:block;width:100%}.greet b{display:block;font-size:14px}.greet span.sub{font-size:12px;color:#475569}' +
     '.search{position:relative}.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#94a3b8}.search input{padding-left:36px;background:#f8fafc}' +
     '.section{font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;padding:2px 4px 0}' +
@@ -611,5 +611,5 @@
       setTimeout(function () { if (!isOpen()) bubble.classList.add('on'); }, 2500);
       setTimeout(function () { bubble.classList.remove('on'); }, 9000);
     })
-    .catch(function (err) { console.warn('OmniDesk widget:', err.message); });
+    .catch(function (err) { console.warn('Synexa Desk widget:', err.message); });
 })();

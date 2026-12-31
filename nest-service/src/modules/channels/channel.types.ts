@@ -8,6 +8,8 @@ export interface IncomingMessage {
   name?: string; // the customer's name, if the provider gives it
   email?: string;
   phone?: string;
+  avatarUrl?: string; // the customer's profile picture, if the provider gives it
+  profileChecked?: boolean; // we already asked the provider for the name and picture
   text: string;
   externalId?: string; // the provider's id for this message (stops duplicates)
   subject?: string; // email only
@@ -78,4 +80,6 @@ export interface ChannelAdapter {
   send(inbox: InboxConnection, message: OutgoingMessage): Promise<{ externalId?: string }>;
   /** Some channels only allow replies for a while after the customer's last message */
   replyWindowHours?: number;
+  /** The customer's real name and picture. Used when the webhook itself only has an id (Messenger, Instagram). */
+  lookupProfile?(inbox: InboxConnection, sourceId: string): Promise<{ name?: string; avatarUrl?: string } | null>;
 }

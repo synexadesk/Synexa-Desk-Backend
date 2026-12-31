@@ -1,4 +1,4 @@
-import { IsBoolean, IsEmail, IsInt, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
 
 // PATCH /account — every field is optional, send only what changes
 export class UpdateAccountDto {
@@ -22,6 +22,10 @@ export class UpdateAccountDto {
 
   @IsOptional() @IsString()
   auto_resolve_message?: string;
+
+  // Delete finished (solved / closed) chats after this many days without activity, and their customers who have no chat left. 0 = off.
+  @IsOptional() @IsIn([0, 30, 90, 180, 365, 730], { message: 'Choose off (0) or 30, 90, 180, 365 or 730 days' })
+  chat_retention_days?: number;
 
   @IsOptional() @IsBoolean()
   continuity_via_email?: boolean;

@@ -1,4 +1,5 @@
 import { IsEmail, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { StrongPassword } from '../../common/password-rule';
 
 export class LoginDto {
   @IsEmail()
@@ -21,8 +22,6 @@ export class RefreshDto {
 
 // ---------- Email links: invite, password reset, sign-up ----------
 
-const PASSWORD_RULE = 'Use at least 8 characters';
-
 // POST /auth/signup — a new store with its first administrator
 export class SignupDto {
   @IsString() @Length(1, 100)
@@ -31,7 +30,7 @@ export class SignupDto {
   @IsEmail()
   email: string;
 
-  @IsString() @MinLength(8, { message: PASSWORD_RULE })
+  @StrongPassword()
   password: string;
 
   @IsString() @Length(1, 100)
@@ -49,7 +48,7 @@ export class ResetPasswordDto {
   @IsString() @MinLength(20)
   token: string;
 
-  @IsString() @MinLength(8, { message: PASSWORD_RULE })
+  @StrongPassword()
   password: string;
 }
 
@@ -61,7 +60,7 @@ export class InviteTokenQuery {
 
 // POST /auth/accept-invite — a password is needed when the person has none yet
 export class AcceptInviteDto extends InviteTokenQuery {
-  @IsOptional() @IsString() @MinLength(8, { message: PASSWORD_RULE })
+  @IsOptional() @StrongPassword()
   password?: string;
 
   @IsOptional() @IsString() @Length(1, 100)

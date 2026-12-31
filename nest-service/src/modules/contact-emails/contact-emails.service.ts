@@ -11,11 +11,11 @@ const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 /** The emails written in a text (lower case, each once) */
 export const findEmails = (text: string): string[] => [...new Set((text.match(EMAIL_PATTERN) ?? []).map((e) => e.toLowerCase()))];
 
-/** "sara.khan@gmail.com" → "s***@gmail.com" (shown to a customer, never the whole address) */
-export const maskEmail = (email: string) => `${email[0]}***${email.slice(email.indexOf('@'))}`;
-
-/** What the AI (and the panel) is told about the customer's emails: a number, the masked email, and whether it is the default */
-export const emailList = (rows: contact_emails[]) => rows.map((r, i) => ({ n: i + 1, email: maskEmail(r.email), default: r.default_chosen && r.is_default }));
+/**
+ * What the AI (and the panel) is told about the customer's emails: a number, the email, and whether it is the default.
+ * The whole address is shown (not "a***@gmail.com"): two emails that start the same must still look different to the customer.
+ */
+export const emailList = (rows: contact_emails[]) => rows.map((r, i) => ({ n: i + 1, email: r.email, default: r.default_chosen && r.is_default }));
 
 /** Which email to look up orders with */
 export type EmailChoice =

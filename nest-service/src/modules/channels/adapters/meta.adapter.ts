@@ -42,6 +42,36 @@ function metaAdapter(kind: 'messenger' | 'instagram'): ChannelAdapter {
       };
     },
 
+    async lookupProfile(inbox, sourceId) {
+      const headers = bearer(inbox.secrets.page_access_token);
+      let name: string | undefined;
+      let avatarUrl: string | undefined;
+
+      // 1) The person's own profile. Needs Meta's "Business Asset User Profile Access" feature on the app.
+      try {
+        const fields = kind === 'messenger' ? 'name,profile_pic' : 'name,username,profile_pic';
+        const profile = await callApi<{ name?: string; username?: string; profile_pic?: string }>(`${env.metaGraphUrl}/${sourceId}?fields=${fields}`, { headers });
+        name = profile.name || (profile.username ? `@${profile.username}` : undefined);
+        avatarUrl = profile.profile_pic;
+      } catch {
+        // not allowed (yet): try the page's conversation below
+      }
+
+      // 2) Messenger: the name is in the conversation's participants, even without the feature above
+      if (!name && kind === 'messenger') {
+        try {
+          const list = await callApi<{ data?: { participants?: { data?: { id: string; name?: string }[] } }[] }>(
+            `${env.metaGraphUrl}/${inbox.channelKey}/conversations?platform=messenger&user_id=${encodeURIComponent(sourceId)}&fields=participants&limit=1`,
+            { headers },
+          );
+          name = list.data?.[0]?.participants?.data?.find((person) => person.id === sourceId)?.name;
+        } catch {
+          // keep the placeholder name
+        }
+      }
+      return name || avatarUrl ? { name, avatarUrl } : null;
+    },
+
     async parse(body) {
       const result: ParsedWebhook[] = [];
       for (const entry of body?.entry ?? []) {

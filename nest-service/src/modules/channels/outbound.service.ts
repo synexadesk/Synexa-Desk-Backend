@@ -6,8 +6,10 @@ import { EmailSignInService } from './email-sign-in.service';
 import { TiktokService } from './tiktok.service';
 import { decryptSecrets } from '../../common/security';
 import { DatabaseService } from '../../database/database.service';
+import { Email } from '../mail/mail.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { adapters, WIDGET_CHANNELS } from './adapters';
+import { MailLogin, smtpTransport } from './adapters/email.adapter';
 import { InboxConnection, OutgoingMessage } from './channel.types';
 
 type SendJob = Awaited<ReturnType<OutboundService['load']>>;
@@ -143,5 +145,21 @@ export class OutboundService {
       references: [ticket.external_id, lastIncoming?.external_id].filter((id): id is string => !!id),
     });
     return result.externalId;
+  }
+
+  /**
+   * A system email (an agent invite…) sent through the STORE's own email inbox (its SMTP), under the name `fromName`.
+   * Returns false when the store has no email inbox with SMTP, so the caller sends it from the platform instead.
+   */
+  async sendStoreEmail(tenantId: string, email: Email, fromName: string) {
+    const settings = await this.db.forTenant(tenantId, (tx) =>
+      tx.inbox_email_settings.findFirst({ where: { smtp_enabled: true, smtp_address: { not: null }, smtp_login: { not: null } }, orderBy: { updated_at: 'asc' } }),
+    );
+    if (!settings) return false;
+    const login: MailLogin = settings.oauth_token_encrypted
+      ? { accessToken: await this.signIn.accessToken(tenantId, settings) }
+      : { password: decryptSecrets<{ password: string }>(settings.smtp_password_encrypted).password };
+    await smtpTransport(settings, login).sendMail({ from: { name: fromName, address: settings.email_address }, ...email });
+    return true;
   }
 }

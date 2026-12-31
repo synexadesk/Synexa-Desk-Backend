@@ -67,9 +67,9 @@ describe('Integrations', () => {
   it('ticket, message and contact events reach the server, signed with the secret', async () => {
     const ticket = (await api(app, alex).post('/tickets', { inbox_id: 'e1000000-0000-0000-0000-000000000001', subject: 'E2E Webhook ticket' }).expect(201)).body;
     const created = await received(HOOK, 'ticket_created', (b) => b.ticket.id === ticket.id);
-    expect(created.headers['x-omnidesk-event']).toBe('ticket_created');
+    expect(created.headers['x-synexadesk-event']).toBe('ticket_created');
     // The store's server checks: HMAC-SHA256(secret, raw body) = the signature
-    expect(created.headers['x-omnidesk-signature']).toBe(`sha256=${hmac('sha256', secret, JSON.stringify(created.body), 'hex')}`);
+    expect(created.headers['x-synexadesk-signature']).toBe(`sha256=${hmac('sha256', secret, JSON.stringify(created.body), 'hex')}`);
     expect(created.body).toMatchObject({ store_id: '11111111-1111-1111-1111-111111111111', ticket: { number: ticket.number, subject: 'E2E Webhook ticket', status: expect.any(String) } });
 
     await api(app, alex).post(`/tickets/${ticket.id}/messages`, { kind: 'note', content: 'E2E note for the webhook' }).expect(201);

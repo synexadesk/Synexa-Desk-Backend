@@ -1,4 +1,5 @@
 import { PartialType } from '@nestjs/mapped-types';
+import { StrongPassword } from '../../common/password-rule';
 import { IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsObject, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { PageQuery } from '../../common/pagination';
 import { ROLES } from '../../common/values';
@@ -60,7 +61,7 @@ export class CreateUserDto {
   @IsEmail()
   email: string;
 
-  @IsOptional() @IsString() @Length(8, 100)
+  @IsOptional() @StrongPassword()
   password?: string;
 
   @IsOptional() @IsBoolean()

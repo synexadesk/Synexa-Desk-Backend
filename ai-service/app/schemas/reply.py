@@ -9,11 +9,14 @@ class Outcome(str, Enum):
     HANDED_OFF = "handed_off"
     RESOLVED = "resolved"
     ERROR = "error"
+    MUTED = "muted"  # v2: three junk strikes in 24 hours: no reply, no agent
 
 
 class StoreInfo(BaseModel):
     id: str
     name: str = ""
+    orders_enabled: bool = True  # False: no Shopify is connected, so no order can be looked up (and none is asked for)
+    domains: list[str] = Field(default_factory=list)  # v2: the store's own web domains (a link in a reply must be on one of them)
 
 
 class ScenarioConfig(BaseModel):
@@ -47,6 +50,8 @@ class AssistantConfig(BaseModel):
     scenarios: list[ScenarioConfig] = Field(default_factory=list)
     tools: list[StoreToolConfig] = Field(default_factory=list)
     review_on: bool = False
+    suggest_cancel_order: bool = False  # the AI may SUGGEST cancelling an order (a person approves)
+    suggest_refund_order: bool = False  # the AI may SUGGEST refunding an order (a person approves)
 
 
 class TicketInfo(BaseModel):
@@ -66,7 +71,7 @@ class ContactInfo(BaseModel):
     email_verified: bool = False
     # ready = orders can be looked up (one email, or a default the customer chose); ask = several emails, none chosen; none = no email yet
     email_state: str = "none"
-    emails: list[dict] = Field(default_factory=list)  # [{n, email (masked), default}]
+    emails: list[dict] = Field(default_factory=list)  # [{n, email, default}]
 
 
 class HistoryMessage(BaseModel):
@@ -85,6 +90,14 @@ class ReplyRequest(BaseModel):
     contact: ContactInfo = Field(default_factory=ContactInfo)
     message: Optional[str] = None
     history: list[HistoryMessage] = Field(default_factory=list)
+    # v2 (all optional, so the old flow keeps working)
+    pipeline: Optional[str] = None  # "v2" = the new flow
+    new_messages: list[str] = Field(default_factory=list)  # the customer's new message(s) joined in one run (the 2.5 s wait)
+    attachments: list[str] = Field(default_factory=list)  # one line per attachment of the new messages
+    chat_summary: str = ""
+    ticket_facts: dict[str, Any] = Field(default_factory=dict)
+    strikes: list[dict[str, Any]] = Field(default_factory=list)  # this customer's strikes in the last 24 hours
+    customer_message_count: int = 0
 
 
 class SourceRef(BaseModel):
@@ -114,6 +127,15 @@ class UsageInfo(BaseModel):
     latency_ms: int = 0
 
 
+class TriageInfo(BaseModel):
+    """What the AI thinks the ticket is about. Nest puts the label and the priority on the ticket (a raise only)."""
+    language: str = "en"  # en | ur | roman_ur
+    topic: Optional[str] = None
+    label: Optional[str] = None  # the label to put on the ticket, or none
+    priority: str = "normal"  # low | normal | high | urgent
+    source: str = "rules"  # rules | llm
+
+
 class ReplyResponse(BaseModel):
     run_id: str
     outcome: Outcome
@@ -125,4 +147,10 @@ class ReplyResponse(BaseModel):
     tools_used: list[ToolUsage] = Field(default_factory=list)
     guard: GuardStatus = Field(default_factory=GuardStatus)
     usage: UsageInfo = Field(default_factory=UsageInfo)
+    triage: Optional[TriageInfo] = None
     error: Optional[str] = None
+    # v2
+    pipeline: Optional[str] = None
+    reason: Optional[str] = None  # why decide picked this outcome (a reason code)
+    actions: list[dict[str, Any]] = Field(default_factory=list)  # for Nest: strikes, flags, ticket facts, labels, notes, activity lines
+    trace: dict[str, Any] = Field(default_factory=dict)  # what each step decided

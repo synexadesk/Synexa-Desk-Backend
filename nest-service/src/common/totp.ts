@@ -41,5 +41,5 @@ export function checkTotp(secret: string, code: string) {
 
 /** The link an authenticator app understands (also what a QR code holds) */
 export function totpUrl(secret: string, email: string) {
-  return `otpauth://totp/OmniDesk:${encodeURIComponent(email)}?secret=${secret}&issuer=OmniDesk`;
+  return `otpauth://totp/Synexa%20Desk:${encodeURIComponent(email)}?secret=${secret}&issuer=Synexa%20Desk`;
 }

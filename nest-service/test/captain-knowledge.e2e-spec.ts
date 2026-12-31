@@ -19,8 +19,11 @@ describe('Captain Knowledge Sync (Phase 11)', () => {
   let fakeAi: Server;
   let fakeAiUrl: string;
   let calls: RecordedCall[] = [];
+  let chunkCalls: string[] = []; // v2: /knowledge/chunk calls (kind of each)
   let failNextIndex = false;
   let failNextParse = false;
+  let pageHtml = '<html><body><p>Old price list: shirts Rs 1,000.</p></body></html>'; // a store web page added as a URL document
+  let parsedPdfText = 'Parsed PDF guide on warranty coverage.';
 
   const prevAiUrl = env.aiServiceUrl;
   const prevToken = env.serviceToken;
@@ -39,6 +42,17 @@ describe('Captain Knowledge Sync (Phase 11)', () => {
             parsed = null;
           }
         }
+        if (req.url === '/store-page') {
+          res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml);
+          return;
+        }
+        // v2: the chunks for the new search (knowledge_chunks) are counted on their own, so the old index calls stay as they were
+        if (req.url === '/knowledge/chunk') {
+          chunkCalls.push(String(parsed?.kind ?? ''));
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ model: null, chunks: [{ index: 0, heading: '', content: String(parsed?.content ?? ''), embedding: null }] }));
+          return;
+        }
         calls.push({
           method: req.method ?? 'GET',
           url: req.url ?? '/',
@@ -54,7 +68,7 @@ describe('Captain Knowledge Sync (Phase 11)', () => {
             return;
           }
           res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ filename: 'guide.pdf', text: 'Parsed PDF guide on warranty coverage.' }));
+          res.end(JSON.stringify({ filename: 'guide.pdf', text: parsedPdfText }));
           return;
         }
         if (req.url === '/knowledge/index') {
@@ -148,6 +162,7 @@ describe('Captain Knowledge Sync (Phase 11)', () => {
     // Approving FAQ indexes it
     await api(app, alex).post(`/captain/faqs/${pending.body.id}/approve`, {}).expect(200);
     expect(calls).toHaveLength(1);
+    expect(chunkCalls).toContain('faq'); // v2: the approved FAQ also gets its chunk for the new search
     expect(calls[0].url).toBe('/knowledge/index');
     expect(calls[0].token).toBe('e2e-sync-token');
     expect(calls[0].body?.tenant_id).toBe(ABC);
@@ -229,5 +244,56 @@ describe('Captain Knowledge Sync (Phase 11)', () => {
     expect(calls[0].method).toBe('DELETE');
     expect(calls[0].url).toBe(`/knowledge/${pending.body.id}?tenant_id=${ABC}`);
     expect(calls[0].token).toBe('e2e-sync-token');
+  });
+
+  it('Refresh reads the source again: a web page is fetched again and a PDF is parsed again; a typed text is not', async () => {
+    env.aiServiceUrl = fakeAiUrl;
+    env.serviceToken = 'e2e-sync-token';
+    const assistantId = (await api(app, alex).post('/captain/assistants', { name: 'E2E Refresh Assistant' }).expect(201)).body.id as string;
+
+    // A web page: the first sync fetches it
+    const urlDoc = await api(app, alex)
+      .post('/captain/documents', { assistant_id: assistantId, name: 'E2E Price page', source_type: 'url', url: `${fakeAiUrl}/store-page` })
+      .expect(201);
+    expect(urlDoc.body.content).toContain('Rs 1,000');
+
+    // The store changes the page; Refresh fetches it again and the new text is indexed
+    pageHtml = '<html><body><p>New price list: shirts Rs 1,500.</p></body></html>';
+    calls = [];
+    const refreshed = await api(app, alex).post(`/captain/documents/${urlDoc.body.id}/refresh`, {}).expect(200);
+    expect(refreshed.body.sync_status).toBe('updated');
+    expect(refreshed.body.content).toContain('Rs 1,500');
+    expect(calls.find((c) => c.url === '/knowledge/index')?.body?.content).toContain('Rs 1,500');
+
+    // A page that is down: the document is marked failed and keeps its last good text
+    pageHtml = '';
+    const downRefresh = await api(app, alex).post(`/captain/documents/${urlDoc.body.id}/refresh`, {}).expect(200);
+    expect(downRefresh.body.content).toContain('Rs 1,500');
+
+    // A PDF: Refresh parses the stored file again (a better reader gives better text)
+    const pdfDoc = await request(app.getHttpServer())
+      .post('/captain/documents/upload')
+      .set('authorization', `Bearer ${alex}`)
+      .set('x-tenant-id', ABC)
+      .field('assistant_id', assistantId)
+      .field('name', 'E2E Refresh PDF')
+      .attach('file', Buffer.from('%PDF-1.4 fake'), 'e2e-refresh.pdf')
+      .expect(201);
+    expect(pdfDoc.body.content).toContain('warranty');
+    parsedPdfText = 'Parsed PDF guide, second reading: Karachi | 2 to 3 working days.';
+    calls = [];
+    const pdfRefreshed = await api(app, alex).post(`/captain/documents/${pdfDoc.body.id}/refresh`, {}).expect(200);
+    expect(calls.map((c) => c.url)).toEqual(['/parse', '/knowledge/index']);
+    expect(pdfRefreshed.body.content).toContain('Karachi | 2 to 3 working days');
+    parsedPdfText = 'Parsed PDF guide on warranty coverage.';
+
+    // A typed text has no other source: Refresh indexes the saved text again, without /parse
+    const textDoc = await api(app, alex)
+      .post('/captain/documents', { assistant_id: assistantId, name: 'E2E Typed note', source_type: 'text', content: 'Store credit valid for 90 days.' })
+      .expect(201);
+    calls = [];
+    const textRefreshed = await api(app, alex).post(`/captain/documents/${textDoc.body.id}/refresh`, {}).expect(200);
+    expect(calls.map((c) => c.url)).toEqual(['/knowledge/index']);
+    expect(textRefreshed.body.content).toBe('Store credit valid for 90 days.');
   });
 });

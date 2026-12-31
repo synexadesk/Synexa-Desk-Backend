@@ -68,6 +68,9 @@ export class CaptainAssistantsService {
           feature_citations: dto.feature_citations ?? true,
           feature_contact_attributes: dto.feature_contact_attributes ?? true,
           review_enabled: dto.review_enabled ?? false,
+          order_status_mode: dto.order_status_mode ?? 'review',
+          cancel_order_mode: dto.cancel_order_mode ?? 'approval',
+          refund_order_mode: dto.refund_order_mode ?? 'approval',
           reviewer_member_id: dto.review_by_anyone ? null : (dto.reviewer_member_id ?? null),
           review_by_anyone: dto.review_by_anyone ?? false,
           inactivity_mode: dto.inactivity_mode ?? 'review',
@@ -242,8 +245,8 @@ export class CaptainAssistantsService {
     });
   }
 
-  createScenario(tenantId: string, assistantId: string, dto: CreateScenarioDto) {
-    return this.db.forTenant(tenantId, async (tx) => {
+  async createScenario(tenantId: string, assistantId: string, dto: CreateScenarioDto) {
+    const row = await this.db.forTenant(tenantId, async (tx) => {
       await this.ensureAssistant(tx, assistantId);
       const count = await tx.captain_scenarios.count({ where: { assistant_id: assistantId } });
       return tx.captain_scenarios.create({
@@ -258,10 +261,12 @@ export class CaptainAssistantsService {
         },
       });
     });
+    await this.knowledge.syncScenario(tenantId, row); // the scenario search (S) finds it by meaning
+    return row;
   }
 
-  updateScenario(tenantId: string, assistantId: string, scenarioId: string, dto: UpdateScenarioDto) {
-    return this.db.forTenant(tenantId, async (tx) => {
+  async updateScenario(tenantId: string, assistantId: string, scenarioId: string, dto: UpdateScenarioDto) {
+    const row = await this.db.forTenant(tenantId, async (tx) => {
       await this.ensureScenario(tx, assistantId, scenarioId);
       return tx.captain_scenarios.update({
         where: { id: scenarioId },
@@ -275,6 +280,8 @@ export class CaptainAssistantsService {
         },
       });
     });
+    if (dto.title !== undefined || dto.description !== undefined || dto.enabled !== undefined) await this.knowledge.syncScenario(tenantId, row);
+    return row;
   }
 
   reorderScenarios(tenantId: string, assistantId: string, dto: ReorderScenariosDto) {
@@ -293,12 +300,14 @@ export class CaptainAssistantsService {
     });
   }
 
-  removeScenario(tenantId: string, assistantId: string, scenarioId: string) {
-    return this.db.forTenant(tenantId, async (tx) => {
+  async removeScenario(tenantId: string, assistantId: string, scenarioId: string) {
+    const result = await this.db.forTenant(tenantId, async (tx) => {
       await this.ensureScenario(tx, assistantId, scenarioId);
       await tx.captain_scenarios.delete({ where: { id: scenarioId } });
       return { ok: true };
     });
+    await this.knowledge.deleteChunks(tenantId, scenarioId).catch(() => undefined);
+    return result;
   }
 
   private async ensureAssistant(tx: Tx, assistantId: string) {

@@ -67,9 +67,10 @@ describe('AI button, CSAT button and automatic labels', () => {
     expect(notes.some((n: string) => n.includes('turned the AI on'))).toBe(true);
     expect(notes.some((n: string) => n.includes('turned the AI off'))).toBe(true);
 
-    // Another chat is not touched
+    // Another chat is not touched: a new chat in an inbox with an assistant starts with the AI on, even though it was switched off on the first chat
     const other = await newTicket('E2E other chat');
-    expect((await api(app, alex).get(`/tickets/${other}`).expect(200)).body.assigned_to_ai).toBe(false);
+    expect((await api(app, alex).get(`/tickets/${other}`).expect(200)).body.assigned_to_ai).toBe(true);
+    expect((await api(app, alex).get(`/tickets/${ticketId}`).expect(200)).body.assigned_to_ai).toBe(false); // the first chat stays off
   });
 
   it('"resolved" label follows the status; "Send CSAT" sends the survey once and labels the ticket', async () => {

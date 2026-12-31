@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { IsId } from '../../common/is-id';
 
 export class InternalContactsDto {
@@ -91,4 +91,34 @@ export class InternalDefaultEmailDto {
   @IsNotEmpty()
   @MaxLength(200)
   choice!: string; // 1, 2 … or an email address
+}
+
+// POST /internal/ai/knowledge/search — v2: the AI's knowledge search (K1) and scenario search (S), hybrid (meaning + words)
+export class InternalKnowledgeSearchDto {
+  @IsId()
+  store_id!: string;
+
+  @IsId()
+  assistant_id!: string;
+
+  @IsString()
+  @MaxLength(1000)
+  query!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1536)
+  @IsNumber({}, { each: true })
+  embedding?: number[]; // the query's embedding (text-embedding-3-small); none = keyword search only
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['faq', 'document', 'scenario'], { each: true })
+  kinds?: ('faq' | 'document' | 'scenario')[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  top_k?: number;
 }

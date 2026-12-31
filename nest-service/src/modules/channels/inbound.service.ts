@@ -13,7 +13,7 @@ import { decryptSecrets } from '../../common/security';
 import { env } from '../../config/env';
 import { downloadIncomingFile, IncomingFile } from './incoming-files';
 import { TiktokService } from './tiktok.service';
-import { WIDGET_CHANNELS } from './adapters';
+import { adapters, WIDGET_CHANNELS } from './adapters';
 import { OutboundService } from './outbound.service';
 import { TICKET_VIEW } from '../tickets/tickets.service';
 import { IncomingMessage, StatusUpdate, ReadUntil } from './channel.types';
@@ -26,6 +26,9 @@ export interface InboxRef {
 
 // A status may only move forward: sending → sent → delivered → read
 const STATUS_ORDER = ['sending', 'sent', 'delivered', 'read'];
+
+// Messenger and Instagram webhooks only carry an id, so a new customer first gets a name like "Messenger user 1967"
+const PLACEHOLDER_NAME = /^(Messenger|Instagram) user \d+$/;
 
 /**
  * Everything that comes IN from customers ends here, whatever the channel:
@@ -58,7 +61,8 @@ export class InboundService {
    * One customer message → customer + ticket + message.
    * Safe to run twice for the same message: the second time nothing is saved (duplicate = true).
    */
-  async receive(ref: InboxRef, incoming: IncomingMessage) {
+  async receive(ref: InboxRef, raw: IncomingMessage) {
+    const incoming = await this.withProfile(ref, raw);
     const saved = await this.db.forTenant(ref.tenantId, async (tx) => {
       const inbox = await tx.inboxes.findUniqueOrThrow({ where: { id: ref.inboxId }, include: { inbox_business_hours: true } });
 
@@ -128,7 +132,7 @@ export class InboundService {
         recipientMemberId: ticket.assignee_member_id,
         type: saved.isNew ? 'assigned' : 'new_message',
         ticket: { id: ticket.id, number: ticket.number },
-        actor: { name: saved.isNew ? 'OmniDesk' : message.sender_name },
+        actor: { name: saved.isNew ? 'Synexa Desk' : message.sender_name },
         body: saved.isNew ? `Auto-assigned new ticket #${ticket.number} to you` : `Wrote: "${message.content.slice(0, 120)}"`,
       });
     }
@@ -232,6 +236,49 @@ export class InboundService {
     await this.outbound.deliver(ref.tenantId, message.id);
   }
 
+  /**
+   * Messenger / Instagram: ask Meta for the customer's real name and picture.
+   * Done before the database transaction (it is a network call), and only when needed:
+   * a new customer, a placeholder name, or a customer we never looked up. Any failure just keeps the old behaviour.
+   */
+  private async withProfile(ref: InboxRef, incoming: IncomingMessage): Promise<IncomingMessage> {
+    try {
+      const known = await this.db.forTenant(ref.tenantId, async (tx) => {
+        const inbox = await tx.inboxes.findUnique({ where: { id: ref.inboxId } });
+        if (!inbox) return null;
+        const identity = await tx.contact_identities.findUnique({
+          where: { inbox_id_source_id: { inbox_id: inbox.id, source_id: incoming.sourceId } },
+          include: { contacts: true },
+        });
+        return { inbox, contact: identity?.contacts ?? null };
+      });
+      const adapter = known ? adapters[known.inbox.channel_type] : undefined;
+      if (!known || !adapter?.lookupProfile || !known.inbox.channel_key) return incoming;
+
+      // No picture yet: ask again, but not on every message (at most once in 10 minutes)
+      const attributes = (known.contact?.custom_attributes ?? {}) as { avatar_url?: string; profile_checked_at?: string };
+      const lastCheck = attributes.profile_checked_at ? Date.parse(attributes.profile_checked_at) : 0;
+      const needsPicture = !attributes.avatar_url && Date.now() - lastCheck > 10 * 60_000;
+      const needsLookup = !known.contact || PLACEHOLDER_NAME.test(known.contact.name) || needsPicture;
+      if (!needsLookup) return incoming;
+
+      const profile = await adapter.lookupProfile(
+        {
+          inboxId: known.inbox.id,
+          inboxName: known.inbox.name,
+          channelKey: known.inbox.channel_key,
+          config: (known.inbox.config ?? {}) as Record<string, unknown>,
+          secrets: decryptSecrets(known.inbox.secrets_encrypted),
+        },
+        incoming.sourceId,
+      );
+      return { ...incoming, name: profile?.name ?? incoming.name, avatarUrl: profile?.avatarUrl, profileChecked: true };
+    } catch (error) {
+      this.log.warn(`Could not look up the customer's profile: ${error instanceof Error ? error.message : error}`);
+      return incoming;
+    }
+  }
+
   // The same person writing again is found by their id in this inbox.
   // A new person is matched to an existing contact by email or phone (one person, many channels).
   private async findOrCreateCustomer(tx: Tx, inbox: inboxes, m: IncomingMessage): Promise<{ contact: contacts; isNewContact: boolean }> {
@@ -239,7 +286,22 @@ export class InboundService {
       where: { inbox_id_source_id: { inbox_id: inbox.id, source_id: m.sourceId } },
       include: { contacts: true },
     });
-    if (identity) return { contact: identity.contacts, isNewContact: false };
+    if (identity) {
+      // A customer we only knew by a placeholder name (or never looked up): fill in what the provider told us
+      const attributes = (identity.contacts.custom_attributes ?? {}) as Record<string, unknown>;
+      const betterName = m.name && PLACEHOLDER_NAME.test(identity.contacts.name) && m.name !== identity.contacts.name ? m.name : null;
+      if (betterName || m.profileChecked) {
+        const updated = await tx.contacts.update({
+          where: { id: identity.contacts.id },
+          data: {
+            ...(betterName ? { name: betterName } : {}),
+            custom_attributes: { ...attributes, ...(m.avatarUrl ? { avatar_url: m.avatarUrl } : {}), profile_checked_at: new Date().toISOString() },
+          },
+        });
+        return { contact: updated, isNewContact: false };
+      }
+      return { contact: identity.contacts, isNewContact: false };
+    }
 
     const existing = m.email
       ? await tx.contacts.findFirst({ where: { email: m.email } })
@@ -255,6 +317,9 @@ export class InboundService {
           email: m.email,
           phone: m.phone,
           company_id: await companyIdForEmail(tx, m.email), // a work email joins its company
+          ...(m.avatarUrl || m.profileChecked
+            ? { custom_attributes: { ...(m.avatarUrl ? { avatar_url: m.avatarUrl } : {}), ...(m.profileChecked ? { profile_checked_at: new Date().toISOString() } : {}) } }
+            : {}),
         },
       }));
     await tx.contact_identities.create({

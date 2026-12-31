@@ -20,8 +20,13 @@ class Source:
     source_id: str
 
 
+def _stem(word: str) -> str:
+    """A plain plural ends in "s": price / prices, store / stores. Both sides are cut the same way."""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def _tokenize(text: str) -> set[str]:
-    return set(_TOKEN_RE.findall(text.lower()))
+    return {_stem(word) for word in _TOKEN_RE.findall(text.lower())}
 
 
 def _score_chunk(query: str, query_tokens: set[str], text: str, title: str = "") -> float:

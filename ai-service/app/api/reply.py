@@ -1,7 +1,15 @@
 import time
 from fastapi import APIRouter
 
+from app.config import settings
 from app.graph.build_graph import reply_graph
+import base64
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+from app.v2.adapter import run_v2
+from app.v2.extra import read_attachment, summarize_chat
 from app.graph.state import ReplyState
 from app.schemas.reply import (
     GuardStatus,
@@ -10,6 +18,7 @@ from app.schemas.reply import (
     ReplyResponse,
     SourceRef,
     ToolUsage,
+    TriageInfo,
     UsageInfo,
 )
 
@@ -67,6 +76,7 @@ def _to_reply_response(payload: ReplyRequest, result: ReplyState, latency_ms: in
             output_tokens=result.get("output_tokens", 0),
             latency_ms=latency_ms,
         ),
+        triage=TriageInfo(**result["triage"]) if result.get("triage") else None,
         error=result.get("error"),
     )
 
@@ -75,6 +85,8 @@ def _to_reply_response(payload: ReplyRequest, result: ReplyState, latency_ms: in
 def create_reply(payload: ReplyRequest) -> ReplyResponse:
     started = time.perf_counter()
     try:
+        if (payload.pipeline or settings.CAPTAIN_PIPELINE).strip().lower() == "v2":
+            return run_v2(payload)
         result = reply_graph.invoke(_to_initial_state(payload))
         latency_ms = int((time.perf_counter() - started) * 1000)
         return _to_reply_response(payload, result, latency_ms)
@@ -84,5 +96,38 @@ def create_reply(payload: ReplyRequest) -> ReplyResponse:
             run_id=payload.run_id,
             outcome=Outcome.ERROR,
             usage=UsageInfo(latency_ms=latency_ms),
-            error=str(exc),
+            error=f"The AI failed ({str(exc)[:150]}).",  # shown to the team in the note under the chat
         )
+
+
+class SummaryRequest(BaseModel):
+    summary: str = ""
+    messages: list[dict] = Field(default_factory=list)
+
+
+@router.post("/summary")
+def chat_summary(payload: SummaryRequest):
+    """v2: the summary of a chat's older messages (Nest calls it in the background, never while the customer waits)"""
+    summary, usage = summarize_chat(payload.summary, payload.messages)
+    return {"summary": summary, "usage": usage}
+
+
+class AttachmentRequest(BaseModel):
+    file_name: str = "file"
+    content_type: str
+    data_base64: str
+
+
+@router.post("/attachment")
+def attachment(payload: AttachmentRequest):
+    """v2: one image or PDF read once; Nest saves the short summary on the attachment"""
+    try:
+        data = base64.b64decode(payload.data_base64)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Not base64") from exc
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File too large")
+    try:
+        return read_attachment(payload.file_name, payload.content_type, data)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not read the file ({type(exc).__name__})") from exc

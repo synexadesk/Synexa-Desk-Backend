@@ -6,7 +6,29 @@ from pydantic import ValidationError
 
 from app.tools.nest_client import NestClientError
 
-DEFAULT_TOOL_TIMEOUT_SECONDS = 5.0
+DEFAULT_TOOL_TIMEOUT_SECONDS = 10.0
+
+# How a step is named in the note the team sees when it breaks
+_STEP_NAMES = {
+    "find_order": "Looking up the order",
+    "suggest_cancel_order": "Saving the cancel request",
+    "suggest_refund_order": "Saving the refund request",
+    "handoff_to_human": "Handing the chat to a person",
+    "get_contact_details": "Reading the customer's details",
+    "add_ticket_label": "Adding a label",
+}
+
+
+def _step(name: str) -> str:
+    return _STEP_NAMES.get(name, f"The '{name}' tool")
+
+
+def broken_tool(tools_used: list[dict] | None) -> str | None:
+    """Why a tool broke (it took too long, or failed), or None. Then no answer is guessed: a person takes the chat."""
+    for item in tools_used or []:
+        if item.get("broken"):
+            return item["broken"]
+    return None
 
 
 def _validate_args(tool: BaseTool, args: dict[str, Any]) -> dict[str, Any]:
@@ -58,7 +80,9 @@ def execute_guarded_tool(
         }
     except FutureTimeoutError:
         err = f"Tool '{name}' timed out after {timeout_seconds}s."
-        return ToolMessage(content=err, tool_call_id=call_id), {"name": name, "ok": False, "input": clean_args, "output": err}
+        broken = f"{_step(name)} took longer than {timeout_seconds:g} seconds."
+        return ToolMessage(content=err, tool_call_id=call_id), {"name": name, "ok": False, "input": clean_args, "output": err, "broken": broken}
     except (NestClientError, Exception) as exc:
         err = f"Tool error: {exc}"
-        return ToolMessage(content=err, tool_call_id=call_id), {"name": name, "ok": False, "input": clean_args, "output": err}
+        broken = f"{_step(name)} failed ({str(exc)[:150]})."
+        return ToolMessage(content=err, tool_call_id=call_id), {"name": name, "ok": False, "input": clean_args, "output": err, "broken": broken}

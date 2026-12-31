@@ -1,4 +1,5 @@
 import { IsBoolean, IsEmail, IsIn, IsObject, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { StrongPassword } from '../../common/password-rule';
 
 // PATCH /profile — send only what changes. Changing the email needs the current password.
 export class UpdateProfileDto {
@@ -27,7 +28,7 @@ export class ChangePasswordDto {
   @IsString()
   current_password: string;
 
-  @IsString() @MinLength(8, { message: 'Use at least 8 characters' })
+  @StrongPassword()
   new_password: string;
 }
 

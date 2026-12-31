@@ -44,7 +44,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     id: 'custom_branding',
     name: 'Custom Branding',
     group: 'Product',
-    description: 'Your own name, logo and links instead of OmniDesk.',
+    description: 'Your own name, logo and links instead of Synexa Desk.',
     fields: [
       text('INSTALLATION_NAME', 'Installation name'),
       text('BRAND_NAME', 'Brand name'),
@@ -180,7 +180,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     id: 'shopify',
     name: 'Shopify',
     group: 'Integrations',
-    description: 'The OmniDesk Shopify app.',
+    description: 'The Synexa Desk Shopify app.',
     fields: [
       toggle('ENABLE_SHOPIFY_INTEGRATION', 'Turn on the Shopify integration'),
       text('SHOPIFY_CLIENT_ID', 'Client ID'),

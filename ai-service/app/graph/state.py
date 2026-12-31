@@ -35,6 +35,7 @@ class ReplyState(TypedDict, total=False):
     sentiment: str
     language: str
     confidence: float
+    triage: dict[str, Any]  # topic, label, priority, language, source (see graph/ticket_triage.py)
 
     route_target: str
     order_number: str

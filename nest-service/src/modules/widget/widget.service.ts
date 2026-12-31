@@ -8,7 +8,8 @@ import { WIDGET_CHANNELS } from '../channels/adapters';
 import { InboundService } from '../channels/inbound.service';
 import { toVisitorMessage } from '../channels/outbound.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { StartSessionDto } from './widget.dto';
+import { CaptainService } from '../captain/captain.service';
+import { StartSessionDto, WidgetAskDto } from './widget.dto';
 
 // What a website visitor may upload (the file's type as the browser reports it)
 const VISITOR_FILE_TYPES =
@@ -29,6 +30,7 @@ export class WidgetService {
     private readonly inbound: InboundService,
     private readonly realtime: RealtimeService,
     private readonly platform: PlatformConfig,
+    private readonly captain: CaptainService,
   ) {}
 
   /** The widget's look and texts */
@@ -72,6 +74,28 @@ export class WidgetService {
       });
     });
     return { visitor_token: visitorToken };
+  }
+
+  /**
+   * A website's "ask us" box: the inbox's assistant answers one question, and NOTHING is saved
+   * (no contact, ticket, message or run: it is the Playground, opened to the public by the widget token).
+   * The page keeps the chat; a refresh forgets it. Only answers that are safe to show are returned;
+   * for everything else the page shows its own "book a demo" text (`handoff`), because nobody is notified.
+   */
+  async ask(dto: WidgetAskDto, ip: string, origin?: string) {
+    if (tooMany(`widget-ask:${ip}`, 60, 60) || tooMany(`widget-ask:${dto.token}`, 300, 60)) throw new HttpException('Too many questions, please wait a minute', HttpStatus.TOO_MANY_REQUESTS);
+    const { ref, inbox } = await this.inboxFor(dto.token, origin);
+    if (!inbox.assistant_id) throw new BadRequestException('This chat has no assistant yet');
+
+    const result = await this.captain.playground(ref.tenantId, { assistant_id: inbox.assistant_id, message: dto.message, history: dto.history });
+    const text = result.text?.trim() ?? '';
+    // "drafted" is a reply that a person would normally read first. It is shown only when it passed every check
+    // (it was drafted because the assistant had little to go on, for example an unrelated question), never when a check failed.
+    const safe = result.outcome === 'replied' || result.outcome === 'resolved' || (result.outcome === 'drafted' && (!result.guard || result.guard.output === 'ok'));
+    if (safe && text) return { reply: text, handoff: false };
+    // A person asked for, or a very upset customer: the page points to "Book a demo" / email. A blocked message (an attack on the prompt) gets nothing special.
+    const inputOk = !result.guard?.input || result.guard.input === 'ok';
+    return { reply: null, handoff: result.outcome === 'handed_off' && inputOk };
   }
 
   /** The customer writes → it becomes a ticket like any other channel */

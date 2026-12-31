@@ -16,6 +16,10 @@ export const env = {
   aiServiceUrl: read('AI_SERVICE_URL', '').replace(/\/$/, ''),
   serviceToken: read('SERVICE_TOKEN', ''),
   captainMonthlyTokenBudget: Number(read('CAPTAIN_MONTHLY_TOKEN_BUDGET', '500000')),
+  // v1 = the old AI flow, v2 = the new flow (plan of Dec 2026: guard + understand LLM calls, two lanes, policy check, QA)
+  captainPipeline: read('CAPTAIN_PIPELINE', 'v1').trim().toLowerCase(),
+  // v2: how long to wait for more messages from the same customer before the AI answers them all at once
+  captainWaitMs: Number(read('CAPTAIN_WAIT_MS', '2500')),
 
   // ---- Channels (Settings → Inboxes) ----
   // The address providers call for webhooks. On a laptop use a tunnel (ngrok / Cloudflare Tunnel).
@@ -50,7 +54,7 @@ export const env = {
   shopifyApiKey: read('SHOPIFY_API_KEY', ''),
   shopifyApiSecret: read('SHOPIFY_API_SECRET', ''),
   // What the app may do in the shop. write_orders / draft orders are for the order actions (cancel, refund, address, duplicate, create).
-  shopifyScopes: read('SHOPIFY_SCOPES', 'read_orders,write_orders,read_customers,read_products,read_draft_orders,write_draft_orders,write_order_edits,write_returns,write_merchant_managed_fulfillment_orders,write_customers,write_discounts,write_store_credit_account_transactions'),
+  shopifyScopes: read('SHOPIFY_SCOPES', 'read_orders,write_orders,read_customers,read_products,read_draft_orders,write_draft_orders,write_order_edits,write_returns,write_merchant_managed_fulfillment_orders,write_customers,write_discounts,write_store_credit_account_transactions,read_locations'),
   shopifyApiVersion: read('SHOPIFY_API_VERSION', '2026-10'),
   shopifyApiUrl: read('SHOPIFY_API_URL', '').replace(/\/$/, ''), // tests point this to a pretend Shopify; empty = https://<shop>
 
@@ -61,7 +65,8 @@ export const env = {
   smtpSecure: read('SMTP_SECURE', 'false') === 'true', // true = port 465 (SSL); false = 587 (STARTTLS)
   smtpUser: read('SMTP_USER', ''),
   smtpPassword: read('SMTP_PASSWORD', ''),
-  mailFrom: read('MAIL_FROM', 'OmniDesk <no-reply@omnidesk.local>'),
+  mailFrom: read('MAIL_FROM', 'Synexa Desk <no-reply@omnidesk.local>'),
+  inviteViaStoreSmtp: read('INVITE_VIA_STORE_SMTP', 'true') === 'true', // invites go out through the store's own email inbox when it has SMTP (the tests turn this off)
   // The frontend's address, for the links in emails
   appUrl: read('APP_URL', 'http://localhost:3000').replace(/\/$/, ''),
 

@@ -216,7 +216,7 @@ Across all stores the API uses a few `sa_*` database functions (migration 005); 
 | Google / Microsoft | `GET /oauth/email/callback?code=&state=` (the signed `state` says which inbox) → back to the inbox's settings page |
 | TikTok | `POST /webhooks/tiktok` (one address for all TikTok accounts; signature `Tiktok-Signature: t=…,s=…`) · `GET /oauth/tiktok/callback?code=&state=` |
 | Anyone with the link | `GET /files/:token` (a signed link from a message; works for 7 days; only pictures, video, audio and PDF open in the browser — everything else downloads) |
-| Your email service | `POST /webhooks/email` `{ raw, to? }` (header `x-omnidesk-secret`) |
+| Your email service | `POST /webhooks/email` `{ raw, to? }` (header `x-synexadesk-secret`) |
 | Shopify | `POST /webhooks/shopify` (signature `X-Shopify-Hmac-Sha256`) |
 | The chat widget | `GET /widget/config?token=` · `POST /widget/sessions` · `POST /widget/messages` · `GET /widget/messages?after=` (header `x-visitor-token`) |
 
@@ -272,10 +272,10 @@ in **Super Admin → Settings** instead of `.env`; those win, and are read again
 | **Telegram** | — (needs an https `PUBLIC_URL`) | `{ "bot_token": "…" }` (the webhook is registered for you) |
 | **SMS (Twilio)** | Twilio → your number → "A message comes in": `PUBLIC_URL/webhooks/twilio` | `{ "account_sid": "…", "auth_token": "…", "phone_number": "+1…" }` |
 | **LINE** | LINE Developers → your channel → Messaging API → Webhook URL: `PUBLIC_URL/webhooks/line` | `{ "channel_secret": "…", "channel_access_token": "…" }` |
-| **API (your own app)** | — | `{ "webhook_url": "https://yourapp.com/hook" }` → you get an inbox key + an API key (shown once). Agent replies are POSTed to your webhook, signed: `x-omnidesk-signature: sha256=<HMAC of the body with the API key>` |
+| **API (your own app)** | — | `{ "webhook_url": "https://yourapp.com/hook" }` → you get an inbox key + an API key (shown once). Agent replies are POSTed to your webhook, signed: `x-synexadesk-signature: sha256=<HMAC of the body with the API key>` |
 | **TikTok** | Super Admin → Settings → TikTok (`TIKTOK_APP_ID` + secret); in the TikTok developer portal add `PUBLIC_URL/oauth/tiktok/callback` as the redirect URI | Configuration → **Sign in with TikTok** (a TikTok business account). The webhook `PUBLIC_URL/webhooks/tiktok` is set for you. Pictures go both ways; other files go as links. |
 | **Gmail / Outlook** | Super Admin → Settings → Google (`GOOGLE_OAUTH_CLIENT_ID` + secret) or Microsoft (`AZURE_APP_ID` + secret); add `PUBLIC_URL/oauth/email/callback` as a redirect URI in Google Cloud / Azure | Configuration → **Sign in with Google / Microsoft**. IMAP + SMTP are set up for you and log in with a token (no password is kept) |
-| **Email** | Forward your support address to the inbox's address (`support-xxxx@EMAIL_INBOUND_DOMAIN`); your email service posts each email to `/webhooks/email` with `x-omnidesk-secret` | `PUT /inboxes/:id/email-settings` (IMAP to read a mailbox every minute, SMTP to send replies; both are tested before saving) |
+| **Email** | Forward your support address to the inbox's address (`support-xxxx@EMAIL_INBOUND_DOMAIN`); your email service posts each email to `/webhooks/email` with `x-synexadesk-secret` | `PUT /inboxes/:id/email-settings` (IMAP to read a mailbox every minute, SMTP to send replies; both are tested before saving) |
 | **Shopify** | Fill in `shopify-app/shopify.app.toml`, deploy with the Shopify CLI; `.env` → `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | `POST /shopify/connect` `{ "shop": "abc.myshopify.com" }` → open `install_url`. The shop turns the chat on in Themes → App embeds. Orders are not copied: the ticket panel and the order actions ask Shopify live. |
 
 Rules that are built in:
@@ -287,7 +287,7 @@ Rules that are built in:
 * **Greeting / away message** (Settings → Inboxes): sent when a new conversation starts on WhatsApp, Instagram, Messenger,
   Telegram, SMS, email, LINE or API. Outside business hours the away message is sent instead. They don't count as the first reply (SLA).
 * **Webhooks** (Settings → Integrations): each event is POSTed to the store's server with
-  `x-omnidesk-event` and `x-omnidesk-signature: sha256=<HMAC-SHA256 of the body with the webhook's secret>`. Sent in the
+  `x-synexadesk-event` and `x-synexadesk-signature: sha256=<HMAC-SHA256 of the body with the webhook's secret>`. Sent in the
   background, no retries yet (that comes with the queue). Only `https://` addresses on the public internet are allowed
   (`ALLOW_PRIVATE_WEBHOOK_URLS=true` allows `http://` and local addresses while developing).
 * **Dashboard apps**: the store's page opens from the ticket screen (right column → Apps) and gets

@@ -65,12 +65,15 @@ describe('Invites, password reset and sign-up', () => {
     const token = tokenFromEmail('e2e-invitee@example.com')!;
 
     await http().post('/auth/reset-password').send({ token, password: 'short' }).expect(400);
-    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(200);
-    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass' }).expect(400); // used
+    await http().post('/auth/reset-password').send({ token, password: 'onlylettersinhere' }).expect(400); // no number
+    await http().post('/auth/reset-password').send({ token, password: '1234567890123' }).expect(400); // no letter
+    await http().post('/auth/reset-password').send({ token, password: 'abc123456' }).expect(400); // 9 characters
+    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass-7' }).expect(200);
+    await http().post('/auth/reset-password').send({ token, password: 'brand-new-pass-7' }).expect(400); // used
 
     await http().get('/auth/me').set('authorization', `Bearer ${oldSession.access_token}`).expect(401);
     await http().post('/auth/login').send({ email: 'e2e-invitee@example.com', password: 'new-password-1' }).expect(401);
-    await http().post('/auth/login').send({ email: 'e2e-invitee@example.com', password: 'brand-new-pass' }).expect(200);
+    await http().post('/auth/login').send({ email: 'e2e-invitee@example.com', password: 'brand-new-pass-7' }).expect(200);
   });
 
   it('sign-up: a new store with its administrator; Super Admin can turn sign-up off', async () => {

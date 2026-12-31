@@ -212,35 +212,39 @@ model canned_responses {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model captain_assistants {
-  id                         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id                  String              @db.Uuid
+  id                         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                  String                @db.Uuid
   name                       String
-  description                String              @default("")
-  product_name               String              @default("")
+  description                String                @default("")
+  product_name               String                @default("")
   avatar_url                 String?
-  instructions               String              @default("")
-  feature_conversation_faqs  Boolean             @default(true)
-  feature_memories           Boolean             @default(false)
-  feature_citations          Boolean             @default(true)
-  feature_contact_attributes Boolean             @default(true)
-  review_enabled             Boolean             @default(false)
-  reviewer_member_id         String?             @db.Uuid
-  review_by_anyone           Boolean             @default(false)
-  inactivity_mode            String              @default("review")
-  inactivity_minutes         Int                 @default(60)
-  send_resolution_message    Boolean             @default(true)
-  resolution_message         String              @default("")
-  handoff_message            String              @default("")
-  email_signature_html       String              @default("")
-  audience_mode              String              @default("everyone")
-  audience_match             String              @default("all")
-  audience_conditions        Json                @default("[]")
-  schedule                   String              @default("always")
-  created_at                 DateTime            @default(now()) @db.Timestamptz(6)
-  updated_at                 DateTime            @default(now()) @db.Timestamptz(6)
+  instructions               String                @default("")
+  feature_conversation_faqs  Boolean               @default(true)
+  feature_memories           Boolean               @default(false)
+  feature_citations          Boolean               @default(true)
+  feature_contact_attributes Boolean               @default(true)
+  review_enabled             Boolean               @default(false)
+  reviewer_member_id         String?               @db.Uuid
+  review_by_anyone           Boolean               @default(false)
+  inactivity_mode            String                @default("review")
+  inactivity_minutes         Int                   @default(60)
+  send_resolution_message    Boolean               @default(true)
+  resolution_message         String                @default("")
+  handoff_message            String                @default("")
+  email_signature_html       String                @default("")
+  audience_mode              String                @default("everyone")
+  audience_match             String                @default("all")
+  audience_conditions        Json                  @default("[]")
+  schedule                   String                @default("always")
+  created_at                 DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime              @default(now()) @db.Timestamptz(6)
+  order_status_mode          String                @default("review")
+  cancel_order_mode          String                @default("approval")
+  refund_order_mode          String                @default("approval")
+  ai_action_proposals        ai_action_proposals[]
   ai_drafts                  ai_drafts[]
-  tenant_members             tenant_members?     @relation(fields: [reviewer_member_id], references: [id], onUpdate: NoAction)
-  tenants                    tenants             @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenant_members             tenant_members?       @relation(fields: [reviewer_member_id], references: [id], onUpdate: NoAction)
+  tenants                    tenants               @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   captain_documents          captain_documents[]
   captain_faqs               captain_faqs[]
   captain_rules              captain_rules[]
@@ -248,6 +252,7 @@ model captain_assistants {
   captain_scenarios          captain_scenarios[]
   captain_tools              captain_tools[]
   inboxes                    inboxes[]
+  knowledge_chunks           knowledge_chunks[]
   messages                   messages[]
 }
 
@@ -337,6 +342,7 @@ model captain_runs {
   latency_ms         Int?
   error              String?
   created_at         DateTime            @default(now()) @db.Timestamptz(6)
+  trace              Json                @default("{}")
   captain_assistants captain_assistants? @relation(fields: [assistant_id], references: [id], onUpdate: NoAction)
   messages           messages?           @relation(fields: [message_id], references: [id], onUpdate: NoAction)
   captain_scenarios  captain_scenarios?  @relation(fields: [scenario_id], references: [id], onUpdate: NoAction)
@@ -501,12 +507,12 @@ model contacts {
   updated_at          DateTime              @default(now()) @db.Timestamptz(6)
   calls               calls[]
   campaign_recipients campaign_recipients[]
+  contact_emails      contact_emails[]
   contact_identities  contact_identities[]
   contact_labels      contact_labels[]
   contact_notes       contact_notes[]
   companies           companies?            @relation(fields: [company_id], references: [id], onUpdate: NoAction)
   tenants             tenants               @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  contact_emails      contact_emails[]
   csat_responses      csat_responses[]
   messages            messages[]
   tickets             tickets[]
@@ -706,6 +712,8 @@ model inbox_email_settings {
   smtp_verify_mode        String   @default("none")
   smtp_auth               String   @default("login")
   updated_at              DateTime @default(now()) @db.Timestamptz(6)
+  imap_last_uid           BigInt?
+  imap_uid_validity       BigInt?
   inboxes                 inboxes  @relation(fields: [inbox_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   tenants                 tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
@@ -837,16 +845,20 @@ model member_notification_settings {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model message_attachments {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id    String   @db.Uuid
-  message_id   String   @db.Uuid
-  file_name    String
-  content_type String
-  size_bytes   BigInt
-  storage_key  String
-  created_at   DateTime @default(now()) @db.Timestamptz(6)
-  messages     messages @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  tenants      tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String   @db.Uuid
+  message_id    String   @db.Uuid
+  file_name     String
+  content_type  String
+  size_bytes    BigInt
+  storage_key   String
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  ai_status     String?
+  ai_summary    String?
+  ai_pages      Int?
+  ai_is_payment Boolean  @default(false)
+  messages      messages @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants       tenants  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([message_id], map: "message_attachments_message_idx")
 }
@@ -1172,6 +1184,7 @@ model tenant_members {
   invitation_accepted_at                                             DateTime?                      @db.Timestamptz(6)
   created_at                                                         DateTime                       @default(now()) @db.Timestamptz(6)
   updated_at                                                         DateTime                       @default(now()) @db.Timestamptz(6)
+  ai_action_proposals                                                ai_action_proposals[]
   ai_drafts_ai_drafts_decided_by_member_idTotenant_members           ai_drafts[]                    @relation("ai_drafts_decided_by_member_idTotenant_members")
   ai_drafts_ai_drafts_reviewer_member_idTotenant_members             ai_drafts[]                    @relation("ai_drafts_reviewer_member_idTotenant_members")
   calls                                                              calls[]
@@ -1245,7 +1258,9 @@ model tenants {
   deletion_requested_at        DateTime?                      @db.Timestamptz(6)
   created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
   updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  chat_retention_days          Int                            @default(0)
   account_status_history       account_status_history[]
+  ai_action_proposals          ai_action_proposals[]
   ai_drafts                    ai_drafts[]
   assignment_policies          assignment_policies[]
   assignment_policy_inboxes    assignment_policy_inboxes[]
@@ -1266,11 +1281,11 @@ model tenants {
   comment_rules                comment_rules[]
   comment_settings             comment_settings?
   companies                    companies[]
+  contact_emails               contact_emails[]
   contact_identities           contact_identities[]
   contact_labels               contact_labels[]
   contact_notes                contact_notes[]
   contacts                     contacts[]
-  contact_emails               contact_emails[]
   csat_responses               csat_responses[]
   custom_attribute_definitions custom_attribute_definitions[]
   custom_roles                 custom_roles[]
@@ -1283,6 +1298,7 @@ model tenants {
   inbox_members                inbox_members[]
   inboxes                      inboxes[]
   integrations                 integrations[]
+  knowledge_chunks             knowledge_chunks[]
   labels                       labels[]
   macros                       macros[]
   member_notification_settings member_notification_settings[]
@@ -1367,6 +1383,7 @@ model tickets {
   last_activity_at      DateTime              @default(now()) @db.Timestamptz(6)
   created_at            DateTime              @default(now()) @db.Timestamptz(6)
   updated_at            DateTime              @default(now()) @db.Timestamptz(6)
+  ai_action_proposals   ai_action_proposals[]
   ai_drafts             ai_drafts[]
   calls                 calls[]
   captain_runs          captain_runs[]
@@ -1521,4 +1538,55 @@ model platform_banners {
   created_by String?   @db.Uuid
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   users      users?    @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ai_action_proposals {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id            String              @db.Uuid
+  ticket_id            String              @db.Uuid
+  assistant_id         String?             @db.Uuid
+  action               String
+  order_id             String
+  order_number         String
+  amount               Decimal?            @db.Decimal(12, 2)
+  currency             String?
+  reason               String              @default("")
+  status               String              @default("waiting")
+  decided_by_member_id String?             @db.Uuid
+  decided_at           DateTime?           @db.Timestamptz(6)
+  result_message       String?
+  created_at           DateTime            @default(now()) @db.Timestamptz(6)
+  captain_assistants   captain_assistants? @relation(fields: [assistant_id], references: [id], onUpdate: NoAction)
+  tenant_members       tenant_members?     @relation(fields: [decided_by_member_id], references: [id], onUpdate: NoAction)
+  tenants              tenants             @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tickets              tickets             @relation(fields: [ticket_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([ticket_id, created_at(sort: Desc)], map: "ai_action_proposals_ticket_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model knowledge_chunks {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String                   @db.Uuid
+  assistant_id       String                   @db.Uuid
+  kind               String
+  source_id          String                   @db.Uuid
+  source_type        String                   @default("text")
+  title              String                   @default("")
+  heading            String                   @default("")
+  chunk_index        Int                      @default(0)
+  content            String
+  embedding          Unsupported("vector")?
+  search             Unsupported("tsvector")? @default(dbgenerated("(setweight(to_tsvector('english'::regconfig, ((COALESCE(title, ''::text) || ' '::text) || COALESCE(heading, ''::text))), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(content, ''::text)), 'B'::\"char\"))"))
+  created_at         DateTime                 @default(now()) @db.Timestamptz(6)
+  captain_assistants captain_assistants       @relation(fields: [assistant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tenants            tenants                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([assistant_id, kind], map: "knowledge_chunks_assistant_idx")
+  @@index([embedding])
+  @@index([search], type: Gin)
+  @@index([source_id], map: "knowledge_chunks_source_idx")
 }

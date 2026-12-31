@@ -3,7 +3,7 @@ from typing import Optional
 
 from app.graph.order_details import last_assistant_said, pick_number
 from app.graph.state import ReplyState, RouteTarget
-from app.prompts.captain import DEFAULT_EMAIL_QUESTION_START
+from app.prompts.captain import DEFAULT_EMAIL_QUESTION_STARTS
 
 _HANDOFF_INTENTS = frozenset({"human_handoff", "sensitive_topic"})
 
@@ -28,12 +28,12 @@ def route_node(state: ReplyState) -> dict:
         return {"route_target": RouteTarget.HANDED_OFF.value}
 
     # The customer is answering "which email should I use by default?" with a number
-    if last_assistant_said(state.get("messages") or [], DEFAULT_EMAIL_QUESTION_START) and pick_number(state.get("masked_message") or ""):
+    if last_assistant_said(state.get("messages") or [], DEFAULT_EMAIL_QUESTION_STARTS) and pick_number(state.get("masked_message") or ""):
         return {"route_target": RouteTarget.DEFAULT_EMAIL.value}
 
     scenarios = (state.get("assistant") or {}).get("scenarios") or []
     matched = _find_matching_scenario(state.get("masked_message", ""), scenarios)
-    if intent == "order_status":
+    if intent == "order_status" and (state.get("store") or {}).get("orders_enabled", True):
         # First the order number and the email; a matching scenario is used after that
         return {"route_target": RouteTarget.ORDER_DETAILS.value, "matched_scenario": matched}
     if matched:

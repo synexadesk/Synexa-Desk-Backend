@@ -9,6 +9,8 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { AiActionsService } from '../ai-actions/ai-actions.service';
+import { InternalProposeActionDto } from '../ai-actions/ai-actions.dto';
 import { Public } from '../../common/decorators';
 import { sameSignature } from '../../common/security';
 import { env } from '../../config/env';
@@ -17,10 +19,12 @@ import {
   InternalDefaultEmailDto,
   InternalFindOrderDto,
   InternalHandoffDto,
+  InternalKnowledgeSearchDto,
   InternalLabelsDto,
   InternalToolRunDto,
 } from './internal-ai.dto';
 import { InternalAiService } from './internal-ai.service';
+import { KnowledgeSyncService } from '../captain-knowledge/knowledge-sync';
 
 @Injectable()
 export class ServiceTokenGuard implements CanActivate {
@@ -39,12 +43,36 @@ export class ServiceTokenGuard implements CanActivate {
 @UseGuards(ServiceTokenGuard)
 @Controller('internal/ai')
 export class InternalAiController {
-  constructor(private readonly internalAi: InternalAiService) {}
+  constructor(
+    private readonly internalAi: InternalAiService,
+    private readonly actions: AiActionsService,
+    private readonly knowledge: KnowledgeSyncService,
+  ) {}
+
+  /** v2: hybrid knowledge / scenario search for one assistant, inside the store's row-level security */
+  @Post('knowledge/search')
+  @HttpCode(200)
+  async searchKnowledge(@Body() dto: InternalKnowledgeSearchDto) {
+    const results = await this.knowledge.hybridSearch(dto.store_id, {
+      assistantId: dto.assistant_id,
+      query: dto.query,
+      embedding: dto.embedding,
+      kinds: dto.kinds ?? ['faq', 'document'],
+      topK: dto.top_k ?? 5,
+    });
+    return { results };
+  }
 
   @Post('find-order')
   @HttpCode(200)
   findOrder(@Body() dto: InternalFindOrderDto) {
     return this.internalAi.findOrder(dto);
+  }
+
+  @Post('propose-action')
+  @HttpCode(200)
+  proposeAction(@Body() dto: InternalProposeActionDto) {
+    return this.actions.propose(dto);
   }
 
   @Post('default-email')

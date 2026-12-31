@@ -54,6 +54,14 @@ const AUTO_LABEL_COLORS: Record<string, string> = {
   escalated: '#dc2626', // handed over to a person
   resolved: '#16a34a', // the ticket is solved
   'csat-sent': '#0891b2', // the satisfaction survey was sent
+  // the topic labels the AI puts on a ticket (Captain's label + priority, see captain/captain-triage.ts)
+  'damaged-item': '#dc2626',
+  cancellation: '#ea580c',
+  'refund-return': '#ca8a04',
+  payment: '#4f46e5',
+  'order-status': '#0284c7',
+  wholesale: '#0d9488',
+  complaint: '#be123c',
   spam: '#6b7280',
   'non-support-related': '#6b7280',
 };

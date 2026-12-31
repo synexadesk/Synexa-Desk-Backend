@@ -83,6 +83,7 @@ export class MacrosService {
     for (const action of all.filter(onOrder)) {
       if (isToolAction(action.type)) await this.orderTools.runMacroAction(store, userId, ticketId, { type: action.type as ToolMacroAction, value: action.value });
       else await this.shopify.runMacroAction(store, userId, ticketId, { type: action.type as Parameters<ShopifyActionsService['runMacroAction']>[3]['type'], value: action.value }, shipping_address);
+      await this.shopify.settled(); // the customer's notice of this step goes out before the macro's next message
     }
     return this.actions.run(store.tenantId, ticketId, all.filter((a) => !onOrder(a)), { memberId: store.memberId, name: store.name });
   }

@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 export interface ShopifyConnection {
   shop: string; // abc.myshopify.com
   token: string; // the shop's access token (already decrypted)
+  scopes?: string[]; // what the app was allowed to do when it was connected (set by ShopifyActionsService.connection)
 }
 
 const TIMEOUT_MS = 10_000;

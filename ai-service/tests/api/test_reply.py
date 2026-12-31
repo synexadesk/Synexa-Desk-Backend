@@ -95,6 +95,7 @@ def test_outcome_enum_matches_database_values():
         "handed_off",
         "resolved",
         "error",
+        "muted",  # migration 023
     ]
 
 

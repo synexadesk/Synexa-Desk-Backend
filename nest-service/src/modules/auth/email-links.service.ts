@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { tooMany } from '../../common/rate-limit';
 import { hashPassword, randomToken, sha256 } from '../../common/security';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
-import { MailService } from '../mail/mail.service';
+import { OutboundService } from '../channels/outbound.service';
+import { Email, MailService } from '../mail/mail.service';
 import { addedToStoreEmail, inviteEmail, resetPasswordEmail } from '../mail/templates';
 import { AuthService } from './auth.service';
 
@@ -18,10 +19,13 @@ const RESET_MINUTES = 60;
  */
 @Injectable()
 export class EmailLinksService {
+  private readonly log = new Logger('EmailLinks');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly mail: MailService,
     private readonly auth: AuthService,
+    private readonly outbound: OutboundService,
   ) {}
 
   // ---------- Invite ----------
@@ -33,12 +37,12 @@ export class EmailLinksService {
 
     // They already have a password: a short "you were added" email is enough
     if (user.password_hash) {
-      await this.mail.send(addedToStoreEmail(user.email, { storeName: store.name, inviterName: d.inviterName, link: `${env.appUrl}/auth` }));
+      await this.deliver(d.tenantId, addedToStoreEmail(user.email, { storeName: store.name, inviterName: d.inviterName, link: `${env.appUrl}/auth` }));
       return;
     }
     const token = await this.createLink(user.id, 'invite', INVITE_DAYS * 24 * 60, d.tenantId);
     const link = `${env.appUrl}/auth/accept-invite?token=${token}`;
-    await this.mail.send(inviteEmail(user.email, { storeName: store.name, inviterName: d.inviterName, link }));
+    await this.deliver(d.tenantId, inviteEmail(user.email, { storeName: store.name, inviterName: d.inviterName, link }));
   }
 
   /** What the "accept invite" page shows before the person sets a password */
@@ -89,6 +93,18 @@ export class EmailLinksService {
   }
 
   // ---------- helpers ----------
+
+  /** The store's own email inbox (its SMTP) sends it, under the name "Synexa Desk"; no inbox with SMTP, or it fails: the platform sends it */
+  private async deliver(tenantId: string, email: Email) {
+    if (env.inviteViaStoreSmtp) {
+      try {
+        if (await this.outbound.sendStoreEmail(tenantId, email, 'Synexa Desk')) return;
+      } catch (e) {
+        this.log.warn(`The store's SMTP could not send to ${email.to}, sending from the platform instead: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+    await this.mail.send(email);
+  }
 
   private async createLink(userId: string, purpose: 'invite' | 'password_reset', minutes: number, tenantId?: string) {
     // Older links of the same kind stop working
