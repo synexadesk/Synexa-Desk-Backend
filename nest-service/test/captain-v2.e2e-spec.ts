@@ -51,7 +51,7 @@ describe('Captain v2 (wait, context, actions, muted, blocked)', () => {
       });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    Object.assign(env, { aiServiceUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, serviceToken: 'e2e-service-token', captainPipeline: 'v2', captainWaitMs: 300 });
+    Object.assign(env, { aiServiceUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, serviceToken: 'e2e-service-token', captainPipeline: 'v2', captainWaitMs: 1500 }); // 1.5 s: wide enough when the database is slow (300 ms split the pieces under load)
     app = await startApp();
     inbound = app.get(InboundService);
     captain = app.get(CaptainService);

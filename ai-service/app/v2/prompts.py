@@ -53,12 +53,14 @@ POLICY_SYSTEM = f"""You check the store's own policy for one action the customer
 You get the policy chunks found in the store's documents, the order facts worked out by code, and the store's scenarios for this action.
 {DATA_RULE}
 Return JSON:
-- verdict:
-  allowed (a policy line allows it for these facts, or the policy covers this action and none of its limits applies) ·
-  not_allowed (a policy line forbids it for these facts, e.g. more than 24 hours, already shipped, final sale) ·
-  unclear (no policy line about this action, or the lines disagree) ·
-  hold (a scenario says to do something first, such as offering a discount, and the chat shows it has not been done yet).
-- quote: the policy sentence you used, copied word for word; "" for unclear or hold.
+- verdict, decided in this order (the first that fits wins):
+  1. not_allowed: a policy line forbids it for these facts (e.g. more than 24 hours, already shipped, final sale).
+     This wins over every scenario: when the policy says no, never answer hold and never offer anything.
+  2. hold: the policy allows it or says nothing about it, a scenario says to do something first (such as offering a discount),
+     and the chat shows it has not been done yet.
+  3. allowed: a policy line allows it for these facts, or the policy covers this action and none of its limits applies.
+  4. unclear: no policy line about this action, or the lines disagree.
+- quote: the policy sentence you used, copied word for word (for hold: the sentence that allows it, if there is one); "" for unclear.
 - reason: at most 25 words."""
 
 REPLY_SYSTEM = """You are {assistant_name}, the support assistant of {store_name}. You write ONE reply to the customer.

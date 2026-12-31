@@ -246,7 +246,9 @@ def early(state: V2State, config: Optional[RunnableConfig] = None) -> dict:
             return {"stop": _stop("muted", "strike_junk"), "actions": _actions(state, *actions)}
         if strike == "injection" and _review_on(state):
             actions.append({"type": "note", "text": "⚠ Suspicious: possible prompt injection"})
-        return {"fixed": _fixed("refusal", text(language, "refusal"), f"strike_{strike}"), "actions": _actions(state, *actions)}
+        store_name = ((state.get("store") or {}).get("name") or "").strip() or ("is store" if language == "roman_ur" else "اس اسٹور" if language == "ur" else "this store")
+        refusal = text(language, "refusal").replace("{store}", store_name)
+        return {"fixed": _fixed("refusal", refusal, f"strike_{strike}"), "actions": _actions(state, *actions)}
 
     if g.get("injection_in_attachment"):
         needs_team.append("attachment_injection")

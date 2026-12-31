@@ -16,9 +16,10 @@ from app.prompts.fixed_texts import localized
 
 NEW_TEXTS = {
     "refusal": {
-        "en": "Sorry, I can only help with questions about this store and your orders.",
-        "roman_ur": "Maaf kijiye, main sirf is store aur aap ke orders ke sawalon mein madad kar sakta hoon.",
-        "ur": "معذرت، میں صرف اس اسٹور اور آپ کے آرڈرز کے سوالات میں مدد کر سکتا ہوں۔",
+        # {store} = the store's name ("ABC Fashion", or "Synexa Desk" on our own website); "this store" when there is none
+        "en": "Sorry, I can only help with questions about {store}.",
+        "roman_ur": "Maaf kijiye, main sirf {store} ke baare mein sawalon mein madad kar sakta hoon.",
+        "ur": "معذرت، میں صرف {store} سے متعلق سوالات میں مدد کر سکتا ہوں۔",
     },
     "clarify": {
         "en": "Happy to help! Is this about an order, a return or refund, or something else?",

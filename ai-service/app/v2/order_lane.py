@@ -118,13 +118,15 @@ def policy_check(state: dict, configurable: dict, action: str, facts: dict, poli
     if out is None:
         return {"verdict": "error", "quote": "", "reason": error or "policy check failed"}, usage, error
     result = out.model_dump()
+    if result["verdict"] == "hold" and (state.get("ticket_facts") or {}).get("offer_made"):
+        # The scenario's offer was made once already, so the request goes on, but never further than the policy itself:
+        # with a policy sentence that allows it, it is allowed (checked just below); without one the team decides (unclear).
+        result["verdict"] = "allowed" if result["quote"].strip() else "unclear"
     if result["verdict"] in ("allowed", "not_allowed"):
         policy_text = " ".join(c.get("content", "") for c in policy_chunks)
         quote = " ".join(result["quote"].split())
         if not quote or quote.lower()[:80] not in " ".join(policy_text.split()).lower():
             result = {"verdict": "unclear", "quote": "", "reason": "the quote was not found in the policy"}
-    if result["verdict"] == "hold" and (state.get("ticket_facts") or {}).get("offer_made"):
-        result["verdict"] = "allowed"  # the scenario's offer was already made once; now the request goes to the team
     return result, usage, None
 
 
