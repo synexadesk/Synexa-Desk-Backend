@@ -247,6 +247,8 @@ export class CaptainResultHandler {
 
   private async handleDrafted({ tenantId, ticket, assistant, result }: OutcomeContext): Promise<void> {
     if (!result.text.trim()) return;
+    // v2 "review_on:needs_team:payment_file,...": after a person sends this draft, the chat goes to them (messages.service sendDraft)
+    const needsTeam = result.pipeline === 'v2' && result.reason?.startsWith('review_on:needs_team:') ? result.reason.split(':')[2].split(',').filter(Boolean) : [];
     const message = await this.db.forTenant(tenantId, async (tx) => {
       await tx.ai_drafts.updateMany({
         where: { ticket_id: ticket.id, status: 'waiting' },
@@ -261,6 +263,7 @@ export class CaptainResultHandler {
           sender_assistant_id: assistant.id,
           sender_name: assistant.name,
           content: result.text,
+          ...(needsTeam.length ? { content_attributes: { needs_team: needsTeam } } : {}),
         },
       });
       await tx.ai_drafts.create({

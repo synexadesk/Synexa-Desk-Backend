@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { StoreContext } from '../../common/decorators';
 import { DatabaseService, Tx } from '../../database/database.service';
-import { addTicketLabel } from './ticket-helpers';
+import { addActivity, addTicketLabel } from './ticket-helpers';
+import { TICKET_VIEW } from './tickets.service';
 import { randomUUID } from 'node:crypto';
 import { OutboundService, toVisitorMessage } from '../channels/outbound.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -176,6 +177,7 @@ export class MessagesService {
   // AI review mode: an agent approves Captain's draft (maybe after editing it) and it goes to the customer
   async sendDraft(store: StoreContext, ticketId: string, messageId: string, dto: SendDraftDto) {
     const sentId = randomUUID(); // known before saving, so the website visitor can get it at once
+    let handedOver = false;
     const sent = await this.db.forTenant(store.tenantId, async (tx) => {
       const { draft, message } = await this.findWaitingDraft(tx, store, ticketId, messageId);
       const content = dto.content ?? message.content;
@@ -203,9 +205,26 @@ export class MessagesService {
       await this.sla.onAgentReply(tx, ticketId); // an approved draft is a reply too
       await this.clearReviewLabel(tx, ticketId);
       await addTicketLabel(tx, store.tenantId, ticketId, 'ai-reply'); // the AI's answer went out (after the review)
+
+      // The AI said the team still has a job here (check a payment, decide on a replacement...): the person who sent
+      // the draft takes the chat, and the AI stops answering it
+      const needsTeam = (message.content_attributes as { needs_team?: string[] } | null)?.needs_team ?? [];
+      if (needsTeam.length) {
+        const ticket = await tx.tickets.findUniqueOrThrow({ where: { id: ticketId }, select: { assignee_member_id: true } });
+        await tx.tickets.update({
+          where: { id: ticketId },
+          data: { assigned_to_ai: false, ...(ticket.assignee_member_id ? {} : { assignee_member_id: store.memberId }) },
+        });
+        await addActivity(tx, store.tenantId, ticketId, `The AI handed this chat to ${store.name} after the reply, to finish it`);
+        handedOver = true;
+      }
       return sent;
     });
 
+    if (handedOver) {
+      const ticket = await this.db.forTenant(store.tenantId, (tx) => tx.tickets.findUnique({ where: { id: ticketId }, include: TICKET_VIEW }));
+      this.realtime.toStore(store.tenantId, 'ticket.updated', ticket);
+    }
     this.realtime.messageCreated(store.tenantId, sent);
     return this.outbound.deliver(store.tenantId, sent.id); // to the customer's channel (before, an approved draft was only saved)
   }

@@ -79,6 +79,22 @@ def _facts_action(data: dict) -> dict:
     return {"type": "ticket_facts", "data": data}
 
 
+# What the team still has to do after the AI's reply (shown to the person who reviews an AI draft)
+TEAM_TODO = {
+    "payment_file": "check the payment proof the customer sent",
+    "attachment_injection": "look at the file the customer sent (it has instructions for the AI in it)",
+    "damaged_item": "decide on a replacement or an exchange",
+    "action_off": "handle the cancel / refund request (the AI's suggestion for it is turned off)",
+    "lane_failure": "answer the part the AI could not check",
+    "knowledge_partial": "answer the part the knowledge base does not cover",
+}
+
+
+def _team_todo_note(needs_team: list[str]) -> dict:
+    todo = "; ".join(TEAM_TODO.get(n, n) for n in dict.fromkeys(needs_team))
+    return {"type": "note", "text": f"After you send this reply, the chat is yours: {todo}."}
+
+
 def _lines(messages: list[dict], last: int) -> str:
     return "\n".join(f"{'customer' if m.get('from') == 'customer' else 'assistant'}: {m.get('text', '')}" for m in (messages or [])[-last:])
 
@@ -379,6 +395,15 @@ def lanes(state: V2State, config: Optional[RunnableConfig] = None) -> dict:
     elif order.get("status") == "error":
         tools_used.append({"name": "find_order", "ok": False, "input": {"order_number": order.get("number")}, "output": order.get("error", "")[:300]})
 
+    # Money back for an order that has not shipped: the way to give it is to cancel the order (Shopify refunds it in full),
+    # so the request goes on as a cancellation: the cancel policy is checked and the card is "cancel order".
+    if action == "refund" and order.get("status") == "found" and order_lane.refund_means_cancel(order["data"]):
+        action = "cancel"
+        order["refund_as_cancel"] = True
+        updates_action = {"action": "cancel"}
+    else:
+        updates_action = {}
+
     # Phase B, at the same time: the relevance check (K2) and the policy check (O3 + O4)
     want_k2 = bool(knowledge["answer_chunks"] or knowledge["scenario_hits"])
     want_policy = order.get("status") == "found" and action in ("cancel", "refund")
@@ -403,7 +428,7 @@ def lanes(state: V2State, config: Optional[RunnableConfig] = None) -> dict:
     trace["knowledge"] = {"queries": knowledge.get("queries"), "answer": [c.get("chunk_id") for c in knowledge["answer_chunks"]], "policy": [c.get("chunk_id") for c in knowledge["policy_chunks"]], "scenarios": [h.get("source_id") for h in knowledge["scenario_hits"]], "errors": knowledge.get("errors")}
     trace["relevance"] = {k: v for k, v in relevance.items() if k in ("status", "raw", "error")}
     knowledge["used_chunks"] = relevance.get("used_chunks") or []
-    updates: dict = {"knowledge": knowledge, "relevance": relevance, "usage": usage, "calls": calls, "tools_used": tools_used}
+    updates: dict = {"knowledge": knowledge, "relevance": relevance, "usage": usage, "calls": calls, "tools_used": tools_used, **updates_action}
 
     if relevance.get("error"):  # K2 broke: the knowledge lane failed
         if "order" in lane_list and order.get("status") == "found":
@@ -484,6 +509,9 @@ def lanes(state: V2State, config: Optional[RunnableConfig] = None) -> dict:
     elif "damaged_item" in intents and status == "found" and action == "none":
         needs_team.append("damaged_item")  # replace / exchange: the team decides, the AI has no such action
 
+    if "knowledge" in lane_list and relevance.get("status") == "partial":
+        needs_team.append("knowledge_partial")  # the reply says the team confirms the rest, so the team must know (plan 10, row 8)
+
     # Plan 10, row 2: the knowledge base has no answer (K2 none) and no store scenario fits, and the order lane has nothing
     # to add: the team answers. This is a normal result, not a failure, so there is no Retry.
     if ("knowledge" in lane_list and status == "not_needed" and relevance.get("status") == "none"
@@ -518,6 +546,7 @@ def _situation(state: V2State) -> dict:
         "policy_verdict": policy.get("verdict"),
         "policy_reason": policy.get("reason"),
         "offer_first": policy.get("verdict") == "hold",
+        "refund_as_cancel": bool(order.get("refund_as_cancel")),
         "card_created": bool(card.get("ok")),
         "card_error": bool(card and not card.get("ok")),
         "team_will_follow_up": bool(state.get("needs_team")),
@@ -644,6 +673,9 @@ def decide(state: V2State, config: Optional[RunnableConfig] = None) -> dict:
     if fixed:
         if needs_team and not review_on:
             return out("handed_off", fixed["text"], "needs_team:" + fixed["reason"])
+        if needs_team:
+            actions.append(_team_todo_note(needs_team))
+            return out("drafted", fixed["text"], "review_on:needs_team:" + ",".join(needs_team))
         return out("drafted" if review_on else "replied", fixed["text"], fixed["reason"])
     draft = state.get("draft") or ""
     if ask_default:
@@ -657,8 +689,11 @@ def decide(state: V2State, config: Optional[RunnableConfig] = None) -> dict:
     if qa_result.get("verdict") in ("fail", "error"):
         actions.append({"type": "note", "text": f"AI draft held back by the QA check: {qa_result.get('reason') or qa_result.get('verdict')}"})
         return out("drafted", draft, "qa_" + qa_result["verdict"])
-    # 7 review on
+    # 7 review on (with a job for the team: the draft says what to do after it is sent, and Nest gives the chat to the sender)
     if review_on:
+        if needs_team:
+            actions.append(_team_todo_note(needs_team))
+            return out("drafted", draft, "review_on:needs_team:" + ",".join(needs_team))
         return out("drafted", draft, "review_on")
     # 8 the reply goes out, then the team takes over
     if needs_team:

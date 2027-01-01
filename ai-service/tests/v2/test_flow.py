@@ -296,3 +296,41 @@ def test_a_problem_with_one_order_still_asks_for_the_order_number():
     res = run("mera parcel abhi tak nahi aya", g=guard(language="roman_ur"), u=understand(["order_status"]), nest=FakeNest(answer=FAQ))
     assert res.reason == "order_details_missing"
     assert [a for a in actions(res, "ticket_facts") if a["data"].get("awaiting") == "order_details"]
+
+
+def test_money_back_for_an_order_that_has_not_shipped_goes_on_as_a_cancellation():
+    nest = FakeNest(order=ORDER, policy=POLICY)  # ORDER is paid and unfulfilled
+    res = run("I want my money back for order #1207", g=guard(order_number="#1207", order_email="ali@mail.com"),
+              u=understand(["refund_return"], action="refund"), nest=nest,
+              policy=J(verdict="allowed", quote="An order can be cancelled within 24 hours of placing it, as long as it has not shipped yet.", reason="not shipped"),
+              reply="Your order has not shipped yet, so we will cancel it and you get your money back in full. The request has been sent to our team.")
+    assert ("propose", "cancel_order", "#1207") in nest.calls
+    assert not any(c[:2] == ("propose", "refund_order") for c in nest.calls)
+    assert sum(1 for c in nest.calls if c[0] == "search" and c[1] == ["faq", "document"] and "cancellation" in c[2]) == 1  # the cancel policy was searched
+
+
+def test_money_back_for_a_shipped_order_stays_a_refund():
+    shipped = {**ORDER, "delivery_status": "FULFILLED"}
+    nest = FakeNest(order=shipped, policy=POLICY)
+    run("I want my money back for order #1207", g=guard(order_number="#1207", order_email="ali@mail.com"),
+        u=understand(["refund_return"], action="refund"), nest=nest,
+        policy=J(verdict="unclear", quote="", reason="no refund line"), reply="The request has been sent to our team.")
+    assert not any(c[:2] == ("propose", "cancel_order") for c in nest.calls)
+    assert ("propose", "refund_order", "#1207") in nest.calls
+
+
+def test_review_on_with_a_job_for_the_team_puts_a_note_on_the_draft():
+    res = run("I paid, here is the screenshot", g=guard(payment_file=True), u=understand(["payment"]), nest=FakeNest(answer=FAQ), review_on=True,
+              relevance=J(knowledge_status="sufficient", relevant_chunk_ids=["c1"], scenario_matched=False, relevant_scenario_ids=[]),
+              reply="Thank you! Our team will check your payment and reply here.")
+    assert res.outcome.value == "drafted"
+    assert res.reason == "review_on:needs_team:payment_file"
+    assert any("payment proof" in a["text"] and "the chat is yours" in a["text"] for a in actions(res, "note"))
+
+
+def test_partial_knowledge_tells_the_team_after_the_reply():
+    res = run("do you ship to Dubai and how much is it?", g=guard(), u=understand(["general"]), nest=FakeNest(answer=FAQ),
+              relevance=J(knowledge_status="partial", relevant_chunk_ids=["c1"], scenario_matched=False, relevant_scenario_ids=[]),
+              reply="We deliver only inside Pakistan for now. Our team will confirm the rest.")
+    assert res.outcome.value == "handed_off"
+    assert res.reason == "needs_team:knowledge_partial"

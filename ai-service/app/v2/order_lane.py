@@ -73,6 +73,12 @@ def default_rules(action: str, order: dict, facts: dict) -> Optional[str]:
     return None
 
 
+def refund_means_cancel(order: dict) -> bool:
+    """A refund asked for an order that has not shipped, is not cancelled and has no refund yet: cancelling it gives the money back."""
+    payment = str(order.get("payment_status") or "").upper()
+    return not order.get("cancelled_at") and not _shipped(order) and payment not in ("REFUNDED", "PARTIALLY_REFUNDED")
+
+
 def order_facts(order: dict, now: Optional[datetime] = None) -> dict[str, Any]:
     """Numbers the code works out for the policy check (the LLM never does date maths)."""
     now = now or datetime.now(timezone.utc)

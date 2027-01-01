@@ -47,6 +47,8 @@ def retrieve(state: dict, configurable: dict, *, want_answer: bool, policy_for: 
         queries.append(("answer", search_text, ["faq", "document"], ANSWER_TOP_K))
     if policy_for in POLICY_QUERIES:
         queries.append(("policy", POLICY_QUERIES[policy_for], ["faq", "document"], POLICY_TOP_K))
+    if policy_for == "refund":  # an unshipped order's refund goes on as a cancellation (flow.lanes), so its policy is needed too
+        queries.append(("policy", POLICY_QUERIES["cancel"], ["faq", "document"], POLICY_TOP_K))
     if want_scenarios and assistant.get("scenarios"):
         queries.append(("scenario", search_text, ["scenario"], SCENARIO_TOP_K))
     out: dict[str, Any] = {"answer_chunks": [], "policy_chunks": [], "scenario_hits": [], "errors": [], "queries": [q[1] for q in queries]}
@@ -67,5 +69,6 @@ def retrieve(state: dict, configurable: dict, *, want_answer: bool, policy_for: 
             else:
                 hits = _local_answer(store_id, text, assistant_id)
         key = {"answer": "answer_chunks", "policy": "policy_chunks", "scenario": "scenario_hits"}[purpose]
-        out[key] = hits
+        seen = {h.get("chunk_id") or h.get("content") for h in out[key]}
+        out[key] = out[key] + [h for h in hits if (h.get("chunk_id") or h.get("content")) not in seen]  # two policy searches (refund + cancel): no doubles
     return out

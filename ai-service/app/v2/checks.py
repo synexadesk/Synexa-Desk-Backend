@@ -92,7 +92,8 @@ def run_output_checks(state: dict, reply: str) -> dict[str, Any]:
         if not (_host_ok(host, store_domains) or url.rstrip(".,") in trusted_links):
             return {"passed": False, "reason": f"a link that is not the store's: {host}", "text": clean}
 
-    sources = [c.get("content", "") for c in chunks] + ([str(order)] if order else []) + [str(situation), customer_text]
+    # The store's own scenarios are a source too: "offer a 10% code" there makes the "10" in the reply grounded
+    sources = [c.get("content", "") for c in chunks] + ([str(order)] if order else []) + [str(situation), customer_text, scenario_text]
     if chunks or order:
         grounded = check_grounding(clean, [s for s in sources if s.strip()], language=state.get("language") or "en")
         if not grounded.passed:

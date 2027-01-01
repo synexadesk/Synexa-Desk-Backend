@@ -145,18 +145,28 @@ live('Captain v2 LIVE order lane (real model, Shopify dev store)', () => {
     expect(await proposals(ticket.id)).toHaveLength(0);
   });
 
-  it('refund a fresh order: the policy check decides; a card that is approved refunds it in Shopify', async () => {
+  it('money back for an order that has not shipped: handled as a cancellation, and the approved card cancels it with a full refund', async () => {
     const email = `e2e-orders-refund-${stamp}@example.com`;
     const name = await newOrder(email);
     const { ticket } = (await send('e2e-orders-d', `I want my money back for order ${name}. Email: ${email}`)) as any;
     await captain.whenIdle();
-    const { run } = await report('refund', ticket.id);
-    expect(run.outcome).not.toBe('error');
-    const card = (await proposals(ticket.id)).find((c: any) => c.action === 'refund_order' && c.status === 'waiting');
-    if (!card) return; // the store's policy did not allow it: the reply says so (logged above)
+    const first = await report('refund unshipped', ticket.id);
+    expect(first.run.outcome).not.toBe('error');
+    const waitingCancel = async () => (await proposals(ticket.id)).find((c: any) => c.action === 'cancel_order' && c.status === 'waiting');
+    let card = await waitingCancel();
+    if (!card && first.run.trace?.order?.policy?.verdict === 'hold') {
+      // the store's cancel scenario offers SAVE10 first; the customer says no
+      await send('e2e-orders-d', 'No thanks, I just want my money back.');
+      await captain.whenIdle();
+      await report('refund unshipped 2', ticket.id);
+      card = await waitingCancel();
+    }
+    expect(card).toBeDefined();
+    expect((await proposals(ticket.id)).some((c: any) => c.action === 'refund_order')).toBe(false);
     await api(app, alex).post(`/captain/proposals/${card.id}/approve`, {}).expect(201);
-    const state = await orderState(name);
+    const state = await waitForCancel(name);
     console.log('  shopify after approve:', JSON.stringify(state));
-    expect(['REFUNDED', 'PARTIALLY_REFUNDED']).toContain(state.displayFinancialStatus);
+    expect(state.cancelledAt).toBeTruthy();
+    expect(state.displayFinancialStatus).toBe('REFUNDED');
   });
 });
